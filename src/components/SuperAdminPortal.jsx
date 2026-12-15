@@ -1,0 +1,435 @@
+import { useMemo, useState } from 'react';
+import {
+  ChefHat,
+  Crown,
+  Lock,
+  Plus,
+  RotateCcw,
+  ShieldCheck,
+  Trash2,
+  UserCheck,
+  UserX,
+  Users,
+} from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { ROLE_META, ROLES, ROUTE_PERMISSIONS } from '../auth/authConfig';
+
+export function SuperAdminPortal({
+  users,
+  currentUser,
+  tables,
+  menu,
+  orders,
+  onAddUser,
+  onUpdateUser,
+  onDeleteUser,
+  onResetDemoData,
+}) {
+  const navigate = useNavigate();
+  const [name, setName] = useState('');
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [role, setRole] = useState(ROLES.KITCHEN);
+  const [formMsg, setFormMsg] = useState(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+
+  const stats = useMemo(() => {
+    const revenue = orders.reduce((sum, o) => sum + (o.total || 0), 0);
+    const activeOrders = orders.filter((o) => !o.settled && o.status !== 'served').length;
+    const occupiedTables = tables.filter((t) => t.status !== 'available').length;
+    const activeUsers = users.filter((u) => u.active).length;
+    return { revenue, activeOrders, occupiedTables, activeUsers };
+  }, [orders, tables, users]);
+
+  const handleCreateUser = (e) => {
+    e.preventDefault();
+    const res = onAddUser({ name, username, password, role });
+    if (!res.ok) {
+      setFormMsg({ type: 'error', text: res.error });
+      return;
+    }
+    setName('');
+    setUsername('');
+    setPassword('');
+    setRole(ROLES.KITCHEN);
+    setFormMsg({ type: 'ok', text: `Created profile "${res.user.name}" (${res.user.username}).` });
+  };
+
+  const handleToggleActive = (user) => {
+    const res = onUpdateUser(user.id, { active: !user.active });
+    if (!res.ok) {
+      setFormMsg({ type: 'error', text: res.error });
+    } else {
+      setFormMsg(null);
+    }
+  };
+
+  const handleRoleChange = (user, nextRole) => {
+    const res = onUpdateUser(user.id, { role: nextRole });
+    if (!res.ok) {
+      setFormMsg({ type: 'error', text: res.error });
+    } else {
+      setFormMsg(null);
+    }
+  };
+
+  const handleDelete = (user) => {
+    const res = onDeleteUser(user.id);
+    if (!res.ok) {
+      setFormMsg({ type: 'error', text: res.error });
+    } else {
+      setFormMsg({ type: 'ok', text: `Removed profile "${user.username}".` });
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Header Banner */}
+      <div className="rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-5 flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <div className="w-11 h-11 rounded-2xl bg-[var(--brand-maroon)] text-white flex items-center justify-center">
+            <Crown className="w-5 h-5" />
+          </div>
+          <div>
+            <h1 className="font-display text-xl font-extrabold text-[var(--ink-primary)]">
+              Super Admin Control Center
+            </h1>
+            <p className="text-xs text-[var(--ink-secondary)]">
+              Signed in as <strong>{currentUser.name}</strong> · Manage staff login profiles, route middleware &amp; system state
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => navigate('/admin')}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-[var(--surface-border)] bg-[var(--surface-elevated)] hover:border-[var(--brand-gold)] transition cursor-pointer"
+          >
+            <ShieldCheck className="w-3.5 h-3.5" />
+            <span>Open Admin &amp; Floor</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate('/kitchen')}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-[var(--surface-border)] bg-[var(--surface-elevated)] hover:border-[var(--brand-gold)] transition cursor-pointer"
+          >
+            <ChefHat className="w-3.5 h-3.5" />
+            <span>Open Kitchen KDS</span>
+          </button>
+        </div>
+      </div>
+
+      {/* KPI Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div className="rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-4">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--ink-muted)]">
+            Order Volume
+          </div>
+          <div className="text-2xl font-extrabold text-[var(--ink-primary)] mt-1 tabular-nums">
+            ₹{stats.revenue.toLocaleString('en-IN')}
+          </div>
+          <div className="text-xs text-[var(--ink-secondary)] mt-0.5">
+            {orders.length} total orders ({stats.activeOrders} active)
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-4">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--ink-muted)]">
+            Floor Occupancy
+          </div>
+          <div className="text-2xl font-extrabold text-[var(--ink-primary)] mt-1 tabular-nums">
+            {stats.occupiedTables} / {tables.length}
+          </div>
+          <div className="text-xs text-[var(--ink-secondary)] mt-0.5">Active tables &amp; rooms</div>
+        </div>
+
+        <div className="rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-4">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--ink-muted)]">
+            Menu Catalog
+          </div>
+          <div className="text-2xl font-extrabold text-[var(--ink-primary)] mt-1 tabular-nums">
+            {menu.length}
+          </div>
+          <div className="text-xs text-[var(--ink-secondary)] mt-0.5">
+            {menu.filter((m) => m.available).length} available
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-4">
+          <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--ink-muted)]">
+            Staff Profiles
+          </div>
+          <div className="text-2xl font-extrabold text-[var(--ink-primary)] mt-1 tabular-nums">
+            {stats.activeUsers} / {users.length}
+          </div>
+          <div className="text-xs text-[var(--ink-secondary)] mt-0.5">Active login accounts</div>
+        </div>
+      </div>
+
+      {/* Staff Users + Add Form */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
+        <div className="lg:col-span-2 rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-5 space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Users className="w-4 h-4 text-[var(--brand-gold)]" />
+              <h2 className="font-display text-base font-extrabold text-[var(--ink-primary)]">
+                Staff Login Profiles
+              </h2>
+            </div>
+            <span className="text-xs text-[var(--ink-muted)]">{users.length} accounts</span>
+          </div>
+
+          {formMsg && (
+            <div
+              className={`rounded-xl px-3.5 py-2 text-xs font-medium border ${
+                formMsg.type === 'error'
+                  ? 'border-red-500/30 bg-red-500/10 text-red-700 dark:text-red-300'
+                  : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+              }`}
+            >
+              {formMsg.text}
+            </div>
+          )}
+
+          <div className="divide-y divide-[var(--surface-border)]">
+            {users.map((u) => {
+              const isSelf = u.id === currentUser.id;
+              return (
+                <div
+                  key={u.id}
+                  className="py-3 flex flex-wrap items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-bold text-[var(--ink-primary)]">
+                        {u.name}
+                      </span>
+                      {isSelf && (
+                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-[var(--brand-gold)]/20 text-[var(--brand-gold)]">
+                          You
+                        </span>
+                      )}
+                      {!u.active && (
+                        <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-red-500/15 text-red-600 dark:text-red-400">
+                          Disabled
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-xs font-mono text-[var(--ink-muted)] mt-0.5">
+                      @{u.username} · pass: {u.password}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <select
+                      value={u.role}
+                      onChange={(e) => handleRoleChange(u, e.target.value)}
+                      aria-label={`Role for ${u.username}`}
+                      className={`rounded-lg border px-2.5 py-1 text-xs font-semibold bg-[var(--surface-bg)] border-[var(--surface-border)] text-[var(--ink-primary)] cursor-pointer`}
+                    >
+                      <option value={ROLES.KITCHEN}>{ROLE_META[ROLES.KITCHEN].label}</option>
+                      <option value={ROLES.ADMIN}>{ROLE_META[ROLES.ADMIN].label}</option>
+                      <option value={ROLES.SUPER_ADMIN}>{ROLE_META[ROLES.SUPER_ADMIN].label}</option>
+                    </select>
+
+                    <button
+                      type="button"
+                      onClick={() => handleToggleActive(u)}
+                      title={u.active ? 'Disable profile' : 'Enable profile'}
+                      className={`p-1.5 rounded-lg border text-xs transition cursor-pointer ${
+                        u.active
+                          ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                          : 'border-red-500/30 bg-red-500/10 text-red-600 dark:text-red-400'
+                      }`}
+                    >
+                      {u.active ? <UserCheck className="w-3.5 h-3.5" /> : <UserX className="w-3.5 h-3.5" />}
+                    </button>
+
+                    {!isSelf && (
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(u)}
+                        title="Delete profile"
+                        className="p-1.5 rounded-lg border border-[var(--surface-border)] text-[var(--ink-muted)] hover:text-red-600 hover:border-red-500/40 transition cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Create New Staff Profile */}
+        <div className="rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-5 space-y-4">
+          <div className="flex items-center gap-2">
+            <Plus className="w-4 h-4 text-[var(--brand-gold)]" />
+            <h2 className="font-display text-base font-extrabold text-[var(--ink-primary)]">
+              Add Staff Profile
+            </h2>
+          </div>
+
+          <form onSubmit={handleCreateUser} className="space-y-3">
+            <div>
+              <label className="block text-xs font-semibold text-[var(--ink-secondary)] mb-1">
+                Display Name
+              </label>
+              <input
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="e.g. Chef Arjun"
+                className="w-full rounded-xl border border-[var(--surface-border)] bg-[var(--surface-bg)] px-3 py-2 text-sm text-[var(--ink-primary)]"
+                required
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[var(--ink-secondary)] mb-1">
+                Username
+              </label>
+              <input
+                type="text"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="e.g. arjun"
+                className="w-full rounded-xl border border-[var(--surface-border)] bg-[var(--surface-bg)] px-3 py-2 text-sm text-[var(--ink-primary)]"
+                required
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[var(--ink-secondary)] mb-1">
+                Password
+              </label>
+              <input
+                type="text"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Password"
+                className="w-full rounded-xl border border-[var(--surface-border)] bg-[var(--surface-bg)] px-3 py-2 text-sm text-[var(--ink-primary)]"
+                required
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[var(--ink-secondary)] mb-1">
+                Role
+              </label>
+              <select
+                value={role}
+                onChange={(e) => setRole(e.target.value)}
+                className="w-full rounded-xl border border-[var(--surface-border)] bg-[var(--surface-bg)] px-3 py-2 text-sm text-[var(--ink-primary)]"
+              >
+                <option value={ROLES.KITCHEN}>Kitchen Staff</option>
+                <option value={ROLES.ADMIN}>Admin</option>
+                <option value={ROLES.SUPER_ADMIN}>Super Admin</option>
+              </select>
+            </div>
+
+            <button
+              type="submit"
+              className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-[var(--brand-maroon)] px-4 py-2 text-xs font-bold text-white hover:opacity-95 transition cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Create Profile</span>
+            </button>
+          </form>
+        </div>
+      </div>
+
+      {/* Route Middleware Matrix + System Reset */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
+        <div className="lg:col-span-2 rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-5 space-y-3">
+          <div className="flex items-center gap-2">
+            <Lock className="w-4 h-4 text-[var(--brand-gold)]" />
+            <h2 className="font-display text-base font-extrabold text-[var(--ink-primary)]">
+              Route Middleware Permissions
+            </h2>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-[var(--surface-border)] text-[var(--ink-muted)]">
+                  <th className="py-2 pr-3 font-semibold">Route</th>
+                  <th className="py-2 pr-3 font-semibold">Portal</th>
+                  <th className="py-2 font-semibold">Allowed Roles</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--surface-border)]">
+                {ROUTE_PERMISSIONS.map((rt) => (
+                  <tr key={rt.path}>
+                    <td className="py-2.5 pr-3 font-mono font-bold text-[var(--ink-primary)]">
+                      {rt.path}
+                    </td>
+                    <td className="py-2.5 pr-3 font-semibold text-[var(--ink-secondary)]">
+                      {rt.label}
+                    </td>
+                    <td className="py-2.5">
+                      <div className="flex flex-wrap gap-1.5">
+                        {rt.roles.map((r) => (
+                          <span
+                            key={r}
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                              ROLE_META[r]?.badgeClass ||
+                              'bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/30'
+                            }`}
+                          >
+                            {ROLE_META[r]?.label || 'Public (No Login)'}
+                          </span>
+                        ))}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-red-500/30 bg-[var(--surface-card)] p-5 space-y-3">
+          <div className="flex items-center gap-2 text-red-600 dark:text-red-400">
+            <RotateCcw className="w-4 h-4" />
+            <h2 className="font-display text-base font-extrabold">System Maintenance</h2>
+          </div>
+          <p className="text-xs text-[var(--ink-secondary)]">
+            Restore seed tables, menu catalog, and sample orders. Only Super Admin has access to this action.
+          </p>
+          {!confirmReset ? (
+            <button
+              type="button"
+              onClick={() => setConfirmReset(true)}
+              className="w-full px-3.5 py-2 rounded-xl text-xs font-bold border border-red-500/40 text-red-600 dark:text-red-400 hover:bg-red-500/10 transition cursor-pointer"
+            >
+              Reset Demo Data
+            </button>
+          ) : (
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  onResetDemoData();
+                  setConfirmReset(false);
+                }}
+                className="flex-1 px-3 py-2 rounded-xl text-xs font-bold bg-red-600 text-white cursor-pointer"
+              >
+                Confirm Reset
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmReset(false)}
+                className="px-3 py-2 rounded-xl text-xs font-semibold border border-[var(--surface-border)] cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

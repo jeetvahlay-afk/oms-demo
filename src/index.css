@@ -1,0 +1,138 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --brand-maroon: #7a1c24;
+  --brand-maroon-deep: #4a0e14;
+  --brand-maroon-soft: #9b2c35;
+  --brand-crimson: #b91c1c;
+  --brand-gold: #c6831e;
+  --brand-gold-bright: #e5a93b;
+  --brand-gold-dark: #8c5a14;
+
+  --surface-bg: #f5ede0;
+  --surface-card: #fffbf4;
+  --surface-elevated: #eadcc8;
+  --surface-border: #d9c5a8;
+  --ink-primary: #1f1512;
+  --ink-secondary: #594940;
+  --ink-muted: #8a786c;
+}
+
+.dark {
+  --brand-maroon: #e6a93b;
+  --brand-maroon-deep: #140f0d;
+  --brand-maroon-soft: #c6831e;
+  --brand-crimson: #ef4444;
+
+  --surface-bg: #0e0a09;
+  --surface-card: #191210;
+  --surface-elevated: #261b18;
+  --surface-border: #3e2d26;
+  --ink-primary: #faf2e6;
+  --ink-secondary: #cbbcae;
+  --ink-muted: #918073;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--surface-bg);
+    background-image:
+      radial-gradient(circle at 12% 8%, rgba(198, 131, 30, 0.11), transparent 38%),
+      radial-gradient(circle at 88% 14%, rgba(122, 28, 36, 0.08), transparent 42%);
+    color: var(--ink-primary);
+    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    scroll-behavior: smooth;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  .font-display {
+    font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes stageEnter {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.995);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes cardFloatIn {
+  0% {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes goldSheen {
+  0% {
+    transform: translateX(-120%) skewX(-18deg);
+  }
+  100% {
+    transform: translateX(220%) skewX(-18deg);
+  }
+}
+
+.animate-stage-enter {
+  animation: stageEnter 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-card-in {
+  animation: cardFloatIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.gold-sheen-bar {
+  position: relative;
+  overflow: hidden;
+}
+
+.gold-sheen-bar::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(229, 169, 59, 0.16),
+    transparent
+  );
+  animation: goldSheen 5.5s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-stage-enter,
+  .animate-card-in {
+    animation: none !important;
+  }
+  .gold-sheen-bar::after {
+    animation: none !important;
+    display: none;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+}
