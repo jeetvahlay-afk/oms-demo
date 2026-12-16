@@ -145,7 +145,11 @@ export function useAuthStore() {
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.token || !data.user) {
-          return { ok: false, error: data.error || 'Invalid username or password.' };
+          const fallbackMsg =
+            res.status === 404 || res.status >= 500
+              ? `Server error (${res.status}). Restart npm run dev and refresh.`
+              : 'Invalid username or password.';
+          return { ok: false, error: data.error || fallbackMsg };
         }
         persistSession({ token: data.token, user: data.user });
         return { ok: true, user: data.user };
