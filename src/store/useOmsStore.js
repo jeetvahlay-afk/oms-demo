@@ -63,7 +63,7 @@ function deriveTableStatusFromOrders(table, orders, preserveBillRequested = true
     }
     return 'available';
 }
-export function useOmsStore() {
+export function useOmsStore(authToken = null) {
     const [state, setState] = useState(getInitialState);
     const [dbStatus, setDbStatus] = useState('connecting');
     const writeRtdb = useCallback((payload) => {
@@ -113,7 +113,7 @@ export function useOmsStore() {
         let es = null;
         let cancelled = false;
 
-        const token = getAuthToken();
+        const token = authToken || getAuthToken();
         const url = token ? API_STATE_URL : API_PUBLIC_MENU_URL;
         fetch(url, token ? { headers: { Authorization: `Bearer ${token}` } } : undefined)
             .then((r) => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))))
@@ -180,7 +180,7 @@ export function useOmsStore() {
             cancelled = true;
             if (es) es.close();
         };
-    }, []);
+    }, [authToken]);
     useEffect(() => {
         const onStorage = (e) => {
             if (e.key === STORAGE_KEY && e.newValue) {

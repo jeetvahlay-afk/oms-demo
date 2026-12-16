@@ -39,8 +39,8 @@ function getInitialTableFromUrl(availableCodes) {
 }
 
 export function App() {
-  const store = useOmsStore();
   const auth = useAuthStore();
+  const store = useOmsStore(auth.token);
   const location = useLocation();
   const navigate = useNavigate();
 
