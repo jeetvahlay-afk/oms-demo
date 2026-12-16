@@ -18,8 +18,10 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATABASE_URL =
   process.env.FIREBASE_DATABASE_URL || 'https://hmmm-9ec32-default-rtdb.firebaseio.com';
 
+let credSource = 'MISSING';
 function loadServiceAccount() {
   if (process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+    credSource = 'FIREBASE_SERVICE_ACCOUNT_JSON';
     return JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
   }
   if (
@@ -27,6 +29,7 @@ function loadServiceAccount() {
     process.env.FIREBASE_CLIENT_EMAIL &&
     process.env.FIREBASE_PRIVATE_KEY
   ) {
+    credSource = 'FIREBASE_PROJECT_ID+CLIENT_EMAIL+PRIVATE_KEY';
     return {
       projectId: process.env.FIREBASE_PROJECT_ID,
       clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
@@ -41,6 +44,7 @@ function loadServiceAccount() {
 
   for (const p of candidates) {
     if (fs.existsSync(p)) {
+      credSource = path.basename(p);
       return JSON.parse(fs.readFileSync(p, 'utf8'));
     }
   }
@@ -53,6 +57,9 @@ if (serviceAccount && getApps().length === 0) {
     credential: cert(serviceAccount),
     databaseURL: DATABASE_URL,
   });
+  console.log(`[BOOT] Firebase Admin READY | creds=${credSource} | env=${process.env.VERCEL ? 'vercel' : 'local'}`);
+} else if (!serviceAccount) {
+  console.error(`[BOOT] Firebase Admin NOT READY | creds=MISSING | set FIREBASE_SERVICE_ACCOUNT_JSON`);
 }
 
 const AUTH_SECRET =
@@ -291,10 +298,18 @@ app.use(
   })
 );
 
-app.use((_req, res, next) => {
+app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+
+  const start = Date.now();
+  res.on('finish', () => {
+    const ms = Date.now() - start;
+    const tag = res.statusCode >= 500 ? 'ERR' : res.statusCode >= 400 ? 'WARN' : 'OK';
+    const note = res.locals.logNote ? ` | ${res.locals.logNote}` : '';
+    console.log(`[API:${tag}] ${req.method} ${req.originalUrl || req.url} -> ${res.statusCode} (${ms}ms)${note}`);
+  });
   next();
 });
 
@@ -322,8 +337,10 @@ app.get('/api/health', async (_req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   try {
     await getDb().ref('oms/state/version').once('value');
+    res.locals.logNote = 'rtdb=CONNECTED';
     return res.json({ ok: true, status: 'connected' });
-  } catch {
+  } catch (err) {
+    res.locals.logNote = `rtdb=DISCONNECTED (${err?.message || 'error'})`;
     return res.status(503).json({ ok: false, status: 'disconnected' });
   }
 });
@@ -335,20 +352,25 @@ app.post('/api/auth/login', loginLimiter, async (req, res) => {
     const username = String(req.body?.username || '').trim().toLowerCase();
     const password = String(req.body?.password || '');
     if (!username || !password) {
+      res.locals.logNote = 'login=missing_fields';
       return res.status(400).json({ error: 'Username and password are required.' });
     }
     const snap = await getDb().ref('oms/users').once('value');
     const users = Array.isArray(snap.val()) ? snap.val() : [];
     const user = users.find((u) => String(u.username || '').toLowerCase() === username);
     if (!user || !verifyPassword(password, user.passwordHash, user.password)) {
+      res.locals.logNote = `login=FAILED user=${username}`;
       return res.status(401).json({ error: 'Invalid username or password.' });
     }
     if (!user.active) {
+      res.locals.logNote = `login=DISABLED user=${username}`;
       return res.status(403).json({ error: 'This profile is disabled. Contact Super Admin.' });
     }
     const token = signToken(user);
+    res.locals.logNote = `login=SUCCESS user=${user.username} role=${user.role}`;
     return res.json({ token, user: sanitizeUser(user) });
   } catch (err) {
+    res.locals.logNote = `login=ERROR (${err.message})`;
     return res.status(500).json({ error: err.message });
   }
 });
