@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import {
   ChefHat,
   Crown,
+  Edit3,
   Lock,
   Plus,
   ShieldCheck,
@@ -9,6 +10,7 @@ import {
   UserCheck,
   UserX,
   Users,
+  X,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { ROLE_META, ROLES, ROUTE_PERMISSIONS } from '../auth/authConfig';
@@ -29,6 +31,12 @@ export function SuperAdminPortal({
   const [password, setPassword] = useState('');
   const [role, setRole] = useState(ROLES.KITCHEN);
   const [formMsg, setFormMsg] = useState(null);
+  const [editingUser, setEditingUser] = useState(null);
+  const [editName, setEditName] = useState('');
+  const [editUsername, setEditUsername] = useState('');
+  const [editPassword, setEditPassword] = useState('');
+  const [editRole, setEditRole] = useState(ROLES.KITCHEN);
+  const [editError, setEditError] = useState(null);
 
   const stats = useMemo(() => {
     const revenue = orders.reduce((sum, o) => sum + (o.total || 0), 0);
@@ -77,6 +85,36 @@ export function SuperAdminPortal({
     } else {
       setFormMsg({ type: 'ok', text: `Removed profile "${user.username}".` });
     }
+  };
+
+  const openEditUser = (user) => {
+    setEditingUser(user);
+    setEditName(user.name);
+    setEditUsername(user.username);
+    setEditPassword('');
+    setEditRole(user.role);
+    setEditError(null);
+  };
+
+  const handleSaveEditUser = async (e) => {
+    e.preventDefault();
+    if (!editingUser) return;
+    setEditError(null);
+    const patch = {
+      name: editName.trim(),
+      username: editUsername.trim().toLowerCase(),
+      role: editRole,
+    };
+    if (editPassword.trim()) {
+      patch.password = editPassword;
+    }
+    const res = await onUpdateUser(editingUser.id, patch);
+    if (!res.ok) {
+      setEditError(res.error);
+      return;
+    }
+    setFormMsg({ type: 'ok', text: `Updated profile "${patch.name}".` });
+    setEditingUser(null);
   };
 
   return (
@@ -229,6 +267,15 @@ export function SuperAdminPortal({
                       <option value={ROLES.ADMIN}>{ROLE_META[ROLES.ADMIN].label}</option>
                       <option value={ROLES.SUPER_ADMIN}>{ROLE_META[ROLES.SUPER_ADMIN].label}</option>
                     </select>
+
+                    <button
+                      type="button"
+                      onClick={() => openEditUser(u)}
+                      title="Edit profile details"
+                      className="p-1.5 rounded-lg border border-[var(--surface-border)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:border-[var(--brand-gold)] transition cursor-pointer"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                    </button>
 
                     <button
                       type="button"
@@ -386,6 +433,105 @@ export function SuperAdminPortal({
             </table>
           </div>
         </div>
+
+      {/* Edit Staff Profile Modal */}
+      {editingUser && (
+        <div className="animate-backdrop-in fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSaveEditUser}
+            className="animate-modal-in w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-5 space-y-3.5 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="font-display font-bold text-base text-[var(--ink-primary)]">
+                Edit Staff Profile
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditingUser(null)}
+                className="p-1 rounded hover:bg-[var(--surface-elevated)] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {editError && (
+              <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs font-medium text-red-700 dark:text-red-300">
+                {editError}
+              </div>
+            )}
+
+            <div className="space-y-1">
+              <label className="block text-xs font-semibold text-[var(--ink-secondary)]">
+                Display Name
+              </label>
+              <input
+                type="text"
+                required
+                value={editName}
+                onChange={(e) => setEditName(e.target.value)}
+                className="w-full rounded-xl border border-[var(--surface-border)] bg-[var(--surface-bg)] px-3 py-2 text-sm text-[var(--ink-primary)]"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="block text-xs font-semibold text-[var(--ink-secondary)]">
+                Username
+              </label>
+              <input
+                type="text"
+                required
+                value={editUsername}
+                onChange={(e) => setEditUsername(e.target.value)}
+                className="w-full rounded-xl border border-[var(--surface-border)] bg-[var(--surface-bg)] px-3 py-2 text-sm text-[var(--ink-primary)]"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="block text-xs font-semibold text-[var(--ink-secondary)]">
+                Role
+              </label>
+              <select
+                value={editRole}
+                onChange={(e) => setEditRole(e.target.value)}
+                className="w-full rounded-xl border border-[var(--surface-border)] bg-[var(--surface-bg)] px-3 py-2 text-sm text-[var(--ink-primary)]"
+              >
+                <option value={ROLES.KITCHEN}>Kitchen Staff</option>
+                <option value={ROLES.ADMIN}>Admin</option>
+                <option value={ROLES.SUPER_ADMIN}>Super Admin</option>
+              </select>
+            </div>
+
+            <div className="space-y-1">
+              <label className="block text-xs font-semibold text-[var(--ink-secondary)]">
+                New Password (leave blank to keep current)
+              </label>
+              <input
+                type="password"
+                value={editPassword}
+                onChange={(e) => setEditPassword(e.target.value)}
+                placeholder="Enter new password"
+                className="w-full rounded-xl border border-[var(--surface-border)] bg-[var(--surface-bg)] px-3 py-2 text-sm text-[var(--ink-primary)]"
+              />
+            </div>
+
+            <div className="flex gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setEditingUser(null)}
+                className="flex-1 py-2 rounded-xl text-xs font-semibold border border-[var(--surface-border)] bg-[var(--surface-elevated)] cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="flex-1 py-2 rounded-xl text-xs font-bold bg-[var(--brand-maroon)] text-white dark:text-[#141210] cursor-pointer"
+              >
+                Save Changes
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

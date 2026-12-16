@@ -347,7 +347,7 @@ export function App() {
         <div
           role="status"
           aria-live="polite"
-          className="animate-card-in fixed bottom-5 right-5 z-50 no-print inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--ink-primary)] text-[var(--surface-card)] text-xs font-bold shadow-xl border border-[var(--brand-gold)]/50"
+          className="animate-card-in fixed bottom-20 lg:bottom-5 right-4 lg:right-5 z-50 no-print inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--ink-primary)] text-[var(--surface-card)] text-xs font-bold shadow-xl border border-[var(--brand-gold)]/50"
         >
           <CheckCircle2 className="w-4 h-4 text-[var(--brand-gold-bright)] shrink-0" />
           <span>{toastText}</span>

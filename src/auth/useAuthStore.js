@@ -147,7 +147,7 @@ export function useAuthStore() {
         if (!res.ok || !data.token || !data.user) {
           const fallbackMsg =
             res.status === 404 || res.status >= 500
-              ? `Server error (${res.status}). Restart npm run dev and refresh.`
+              ? `Somethinges went wrong (code ${res.status}).`
               : 'Invalid username or password.';
           return { ok: false, error: data.error || fallbackMsg };
         }

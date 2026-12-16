@@ -241,15 +241,15 @@ export const KitchenPortal = ({ orders, menu, onAdvanceOrder, onToggleItemPreppe
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+          <div className="relative flex-1 sm:flex-initial">
             <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--ink-muted)]" />
             <input
               type="text"
               value={ticketSearch}
               onChange={(e) => setTicketSearch(e.target.value)}
               placeholder="Filter table or dish..."
-              className="w-40 sm:w-48 pl-8 pr-2.5 py-1.5 rounded-lg border border-[var(--surface-border)] bg-[var(--surface-bg)] text-xs"
+              className="w-full sm:w-48 pl-8 pr-2.5 py-1.5 rounded-lg border border-[var(--surface-border)] bg-[var(--surface-bg)] text-xs"
             />
           </div>
 

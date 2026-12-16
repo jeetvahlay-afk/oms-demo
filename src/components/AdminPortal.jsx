@@ -219,6 +219,7 @@ export const AdminPortal = ({ tables, tableZones = TABLE_ZONES, menu, orders, on
         setDishImageError(null);
         setDishImageSaving(true);
         try {
+            let created = null;
             let targetId = editingMenu?.id;
             const customUrl = dishImageUrl.trim();
             if (editingMenu) {
@@ -233,7 +234,7 @@ export const AdminPortal = ({ tables, tableZones = TABLE_ZONES, menu, orders, on
                 });
             }
             else {
-                const created = onAddMenuItem({
+                created = onAddMenuItem({
                     name: dishName.trim(),
                     category: dishCategory,
                     price: Number(dishPrice) || 0,
@@ -258,7 +259,13 @@ export const AdminPortal = ({ tables, tableZones = TABLE_ZONES, menu, orders, on
                 });
                 if (!res.ok) {
                     const errData = await res.json().catch(() => ({}));
-                    setDishImageError(errData.error || 'Image upload failed.');
+                    if (!editingMenu && created) {
+                        setEditingMenu(created);
+                    }
+                    setDishImageError(
+                        errData.error ||
+                        `Image upload failed (HTTP ${res.status}). Restart npm run dev if running locally.`
+                    );
                     setDishImageSaving(false);
                     return;
                 }
@@ -941,7 +948,7 @@ export const AdminPortal = ({ tables, tableZones = TABLE_ZONES, menu, orders, on
 
       {/* Add/Edit Menu Item Modal */}
       {menuModalOpen && (<div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 no-print">
-          <form onSubmit={handleSaveMenu} className="w-full max-w-md rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-5 space-y-3.5">
+          <form onSubmit={handleSaveMenu} className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-5 space-y-3.5">
             <div className="flex items-center justify-between">
               <h3 className="font-display font-bold text-base">
                 {editingMenu ? 'Edit Dish' : 'Add New Dish'}

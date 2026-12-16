@@ -653,6 +653,19 @@ app.patch('/api/oms/users/:id', requireAuth(['super_admin']), async (req, res) =
     const target = users.find((u) => u.id === id);
     if (!target) return res.status(404).json({ error: 'User not found.' });
 
+    const nextUsername = req.body?.username
+      ? String(req.body.username).trim().toLowerCase()
+      : target.username;
+    if (!nextUsername) {
+      return res.status(400).json({ error: 'Username cannot be empty.' });
+    }
+    if (
+      nextUsername !== target.username &&
+      users.some((u) => u.id !== id && String(u.username || '').toLowerCase() === nextUsername)
+    ) {
+      return res.status(409).json({ error: `Username "${nextUsername}" already exists.` });
+    }
+
     const nextRole = req.body?.role ?? target.role;
     const nextActive = req.body?.active ?? target.active;
     const otherActiveSupers = users.filter(
@@ -666,6 +679,7 @@ app.patch('/api/oms/users/:id', requireAuth(['super_admin']), async (req, res) =
       if (u.id !== id) return u;
       const patch = {
         ...u,
+        username: nextUsername,
         role: ['kitchen', 'admin', 'super_admin'].includes(nextRole) ? nextRole : u.role,
         active: Boolean(nextActive),
       };

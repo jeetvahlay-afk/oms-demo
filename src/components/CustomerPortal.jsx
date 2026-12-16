@@ -886,7 +886,7 @@ export const CustomerPortal = ({
       {/* Item Customization Modal */}
       {customizingItem && (
         <div className="animate-backdrop-in fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="animate-modal-in w-full max-w-md rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] overflow-hidden shadow-2xl">
+          <div className="animate-modal-in w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] shadow-2xl">
             <div className="relative h-44 w-full bg-[var(--surface-elevated)]">
               <img
                 src={getDishImage(customizingItem)}
