@@ -61,33 +61,3 @@ export function canAccessRoute(user, allowedRoles) {
   if (allowedRoles.includes('public')) return true;
   return allowedRoles.includes(user.role);
 }
-
-export const SEED_USERS = [
-  {
-    id: 'usr-kitchen-1',
-    username: 'kitchen',
-    password: 'kitchen123',
-    name: 'Chef Ramesh',
-    role: ROLES.KITCHEN,
-    active: true,
-    isDefault: true,
-  },
-  {
-    id: 'usr-admin-1',
-    username: 'admin',
-    password: 'admin123',
-    name: 'Priya Sharma',
-    role: ROLES.ADMIN,
-    active: true,
-    isDefault: true,
-  },
-  {
-    id: 'usr-super-1',
-    username: 'superadmin',
-    password: 'super123',
-    name: 'Vikram Singh',
-    role: ROLES.SUPER_ADMIN,
-    active: true,
-    isDefault: true,
-  },
-];

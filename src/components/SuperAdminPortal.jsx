@@ -38,9 +38,9 @@ export function SuperAdminPortal({
     return { revenue, activeOrders, occupiedTables, activeUsers };
   }, [orders, tables, users]);
 
-  const handleCreateUser = (e) => {
+  const handleCreateUser = async (e) => {
     e.preventDefault();
-    const res = onAddUser({ name, username, password, role });
+    const res = await onAddUser({ name, username, password, role });
     if (!res.ok) {
       setFormMsg({ type: 'error', text: res.error });
       return;
@@ -52,8 +52,8 @@ export function SuperAdminPortal({
     setFormMsg({ type: 'ok', text: `Created profile "${res.user.name}" (${res.user.username}).` });
   };
 
-  const handleToggleActive = (user) => {
-    const res = onUpdateUser(user.id, { active: !user.active });
+  const handleToggleActive = async (user) => {
+    const res = await onUpdateUser(user.id, { active: !user.active });
     if (!res.ok) {
       setFormMsg({ type: 'error', text: res.error });
     } else {
@@ -61,8 +61,8 @@ export function SuperAdminPortal({
     }
   };
 
-  const handleRoleChange = (user, nextRole) => {
-    const res = onUpdateUser(user.id, { role: nextRole });
+  const handleRoleChange = async (user, nextRole) => {
+    const res = await onUpdateUser(user.id, { role: nextRole });
     if (!res.ok) {
       setFormMsg({ type: 'error', text: res.error });
     } else {
@@ -70,8 +70,8 @@ export function SuperAdminPortal({
     }
   };
 
-  const handleDelete = (user) => {
-    const res = onDeleteUser(user.id);
+  const handleDelete = async (user) => {
+    const res = await onDeleteUser(user.id);
     if (!res.ok) {
       setFormMsg({ type: 'error', text: res.error });
     } else {
@@ -214,7 +214,7 @@ export function SuperAdminPortal({
                       )}
                     </div>
                     <div className="text-xs font-mono text-[var(--ink-muted)] mt-0.5">
-                      @{u.username} · pass: {u.password}
+                      @{u.username} · {ROLE_META[u.role]?.label || u.role}
                     </div>
                   </div>
 

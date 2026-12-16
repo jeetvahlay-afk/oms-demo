@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { BRAND_INFO, SEED_MENU, SEED_ORDERS, SEED_TABLES, TABLE_ZONES } from '../data/seedData';
+import { getAuthToken } from '../auth/useAuthStore';
 import { apiUrl } from '../lib/apiConfig';
 const STORAGE_KEY = 'rudra_inn_oms_v1';
 const CHANNEL_NAME = 'rudra_inn_oms_sync';
 const API_STATE_URL = apiUrl('/api/oms/state');
+const API_ORDERS_URL = apiUrl('/api/oms/orders');
+const API_BILL_URL = apiUrl('/api/oms/bill-request');
 const API_STREAM_URL = apiUrl('/api/oms/stream');
 
 function cleanForRtdb(data) {
@@ -64,9 +67,14 @@ export function useOmsStore() {
     const [dbStatus, setDbStatus] = useState('connecting');
     const writeRtdb = useCallback((payload) => {
         try {
+            const token = getAuthToken();
+            if (!token) return;
             fetch(API_STATE_URL, {
                 method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
+                headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${token}`,
+                },
                 body: JSON.stringify(cleanForRtdb(payload)),
             }).catch(() => {
                 // Fallback stays in localStorage if backend server is offline
@@ -104,7 +112,8 @@ export function useOmsStore() {
         let es = null;
         let cancelled = false;
 
-        fetch(API_STATE_URL)
+        const token = getAuthToken();
+        fetch(API_STATE_URL, token ? { headers: { Authorization: `Bearer ${token}` } } : undefined)
             .then((r) => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))))
             .then((val) => {
                 if (cancelled) return;
@@ -133,7 +142,8 @@ export function useOmsStore() {
             });
 
         if (typeof EventSource !== 'undefined') {
-            es = new EventSource(API_STREAM_URL);
+            const streamUrl = token ? `${API_STREAM_URL}?token=${encodeURIComponent(token)}` : API_STREAM_URL;
+            es = new EventSource(streamUrl);
             es.onmessage = (ev) => {
                 try {
                     const parsed = JSON.parse(ev.data);
@@ -244,6 +254,17 @@ export function useOmsStore() {
                 : t);
             return { ...prev, orders, tables };
         });
+        fetch(API_ORDERS_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                tableCode,
+                customerName: newOrder.customerName,
+                customerPhone: newOrder.customerPhone,
+                guestNote: newOrder.guestNote || '',
+                items: newOrder.items,
+            }),
+        }).catch(() => {});
         return newOrder;
     }, [persistAndBroadcast]);
     const advanceOrderStatus = useCallback((orderId, nextStatus) => {
@@ -299,6 +320,11 @@ export function useOmsStore() {
                 ? { ...t, status: 'bill-requested', updatedAt: now }
                 : t),
         }));
+        fetch(API_BILL_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ tableCode }),
+        }).catch(() => {});
     }, [persistAndBroadcast]);
     const settleAndResetTable = useCallback((tableCode) => {
         const now = Date.now();

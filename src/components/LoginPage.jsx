@@ -20,16 +20,20 @@ export function LoginPage({ theme = 'light', currentUser, onLogin, onLogout }) {
   const [isPasswordFocused, setIsPasswordFocused] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [shakeKey, setShakeKey] = useState(0);
 
   const navigateAfterLogin = (user) => {
     navigate(ROLE_META[user.role]?.defaultRoute || '/', { replace: true });
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    if (isSubmitting) return;
     setError(null);
-    const res = onLogin(username, password);
+    setIsSubmitting(true);
+    const res = await onLogin(username, password);
+    setIsSubmitting(false);
     if (!res.ok) {
       setError(res.error);
       setShakeKey((k) => k + 1);
@@ -170,10 +174,11 @@ export function LoginPage({ theme = 'light', currentUser, onLogin, onLogout }) {
 
             <button
               type="submit"
-              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--brand-maroon)] px-4 py-2.5 text-sm font-bold text-white hover:opacity-95 transition cursor-pointer"
+              disabled={isSubmitting}
+              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--brand-maroon)] px-4 py-2.5 text-sm font-bold text-white hover:opacity-95 disabled:opacity-60 transition cursor-pointer"
             >
               <LogIn className="w-4 h-4" />
-              <span>Sign In</span>
+              <span>{isSubmitting ? 'Signing In...' : 'Sign In'}</span>
             </button>
           </form>
         </div>
