@@ -58,7 +58,7 @@ export function LoginPage({ theme = 'light', currentUser, onLogin, onLogout }) {
             <button
               type="button"
               onClick={() => navigate(ROLE_META[currentUser.role]?.defaultRoute || '/')}
-              className="px-3 py-1.5 rounded-lg text-xs font-bold bg-[var(--brand-maroon)] text-white cursor-pointer"
+              className="px-3 py-1.5 rounded-lg text-xs font-bold bg-[var(--brand-maroon)] text-white dark:text-[#141210] cursor-pointer"
             >
               Open Portal
             </button>
@@ -175,7 +175,7 @@ export function LoginPage({ theme = 'light', currentUser, onLogin, onLogout }) {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--brand-maroon)] px-4 py-2.5 text-sm font-bold text-white hover:opacity-95 disabled:opacity-60 transition cursor-pointer"
+              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[var(--brand-maroon)] px-4 py-2.5 text-sm font-bold text-white dark:text-[#141210] hover:opacity-95 disabled:opacity-60 transition cursor-pointer"
             >
               <LogIn className="w-4 h-4" />
               <span>{isSubmitting ? 'Signing In...' : 'Sign In'}</span>

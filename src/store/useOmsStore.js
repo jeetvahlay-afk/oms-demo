@@ -143,7 +143,12 @@ export function useOmsStore(authToken = null) {
                 if (!cancelled) setDbStatus('permission-denied');
             });
 
-        if (typeof EventSource !== 'undefined') {
+        const isLocal =
+            typeof window !== 'undefined' &&
+            (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+
+        let pollId = null;
+        if (isLocal && typeof EventSource !== 'undefined') {
             const streamUrl = token ? `${API_STREAM_URL}?token=${encodeURIComponent(token)}` : API_STREAM_URL;
             es = new EventSource(streamUrl);
             es.onmessage = (ev) => {
@@ -174,11 +179,31 @@ export function useOmsStore(authToken = null) {
                     // ignore
                 }
             };
+        } else {
+            pollId = window.setInterval(() => {
+                fetch(url, token ? { headers: { Authorization: `Bearer ${token}` } } : undefined)
+                    .then((r) => (r.ok ? r.json() : null))
+                    .then((val) => {
+                        if (cancelled || !val || !Array.isArray(val.tables) || !Array.isArray(val.menu)) return;
+                        setState({
+                            tables: val.tables,
+                            tableZones: Array.isArray(val.tableZones) && val.tableZones.length > 0
+                                ? val.tableZones
+                                : TABLE_ZONES,
+                            menu: val.menu,
+                            orders: Array.isArray(val.orders) ? val.orders : [],
+                            version: val.version || 1,
+                        });
+                        setDbStatus('connected');
+                    })
+                    .catch(() => {});
+            }, 8000);
         }
 
         return () => {
             cancelled = true;
             if (es) es.close();
+            if (pollId) window.clearInterval(pollId);
         };
     }, [authToken]);
     useEffect(() => {
