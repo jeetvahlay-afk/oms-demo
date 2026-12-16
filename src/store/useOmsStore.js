@@ -18,27 +18,28 @@ function getInitialState() {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
             const parsed = JSON.parse(raw);
-            if (Array.isArray(parsed.tables) &&
-                Array.isArray(parsed.menu) &&
-                Array.isArray(parsed.orders)) {
+            if (parsed && typeof parsed === 'object') {
                 return {
-                    ...parsed,
+                    tables: Array.isArray(parsed.tables) ? parsed.tables : [],
                     tableZones: Array.isArray(parsed.tableZones) && parsed.tableZones.length > 0
                         ? parsed.tableZones
                         : TABLE_ZONES,
+                    menu: Array.isArray(parsed.menu) ? parsed.menu : [],
+                    orders: Array.isArray(parsed.orders) ? parsed.orders : [],
+                    version: parsed.version || 1,
                 };
             }
         }
     }
     catch {
-        // Fallback to seed data if storage is unavailable or corrupted
+        // Fallback to empty state until live API loads
     }
     return {
-        tables: SEED_TABLES,
+        tables: [],
         tableZones: TABLE_ZONES,
-        menu: SEED_MENU,
-        orders: SEED_ORDERS,
-        version: 1,
+        menu: [],
+        orders: [],
+        version: 0,
     };
 }
 function deriveTableStatusFromOrders(table, orders, preserveBillRequested = true) {
@@ -119,13 +120,13 @@ export function useOmsStore(authToken = null) {
             .then((r) => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))))
             .then((val) => {
                 if (cancelled) return;
-                if (val && Array.isArray(val.tables) && Array.isArray(val.menu)) {
+                if (val && typeof val === 'object') {
                     const normalized = {
-                        tables: val.tables,
+                        tables: Array.isArray(val.tables) ? val.tables : [],
                         tableZones: Array.isArray(val.tableZones) && val.tableZones.length > 0
                             ? val.tableZones
                             : TABLE_ZONES,
-                        menu: val.menu,
+                        menu: Array.isArray(val.menu) ? val.menu : [],
                         orders: Array.isArray(val.orders) ? val.orders : [],
                         version: val.version || 1,
                     };
@@ -155,13 +156,13 @@ export function useOmsStore(authToken = null) {
                 try {
                     const parsed = JSON.parse(ev.data);
                     const val = parsed?.state;
-                    if (val && Array.isArray(val.tables) && Array.isArray(val.menu)) {
+                    if (val && typeof val === 'object') {
                         const normalized = {
-                            tables: val.tables,
+                            tables: Array.isArray(val.tables) ? val.tables : [],
                             tableZones: Array.isArray(val.tableZones) && val.tableZones.length > 0
                                 ? val.tableZones
                                 : TABLE_ZONES,
-                            menu: val.menu,
+                            menu: Array.isArray(val.menu) ? val.menu : [],
                             orders: Array.isArray(val.orders) ? val.orders : [],
                             version: val.version || 1,
                         };
@@ -184,13 +185,13 @@ export function useOmsStore(authToken = null) {
                 fetch(url, token ? { headers: { Authorization: `Bearer ${token}` } } : undefined)
                     .then((r) => (r.ok ? r.json() : null))
                     .then((val) => {
-                        if (cancelled || !val || !Array.isArray(val.tables) || !Array.isArray(val.menu)) return;
+                        if (cancelled || !val || typeof val !== 'object') return;
                         setState({
-                            tables: val.tables,
+                            tables: Array.isArray(val.tables) ? val.tables : [],
                             tableZones: Array.isArray(val.tableZones) && val.tableZones.length > 0
                                 ? val.tableZones
                                 : TABLE_ZONES,
-                            menu: val.menu,
+                            menu: Array.isArray(val.menu) ? val.menu : [],
                             orders: Array.isArray(val.orders) ? val.orders : [],
                             version: val.version || 1,
                         });

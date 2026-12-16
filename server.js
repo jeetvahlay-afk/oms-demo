@@ -417,7 +417,14 @@ app.get('/api/oms/state', requireAuth(['kitchen', 'admin', 'super_admin']), asyn
   try {
     await ensureSeeded();
     const snap = await getDb().ref('oms/state').once('value');
-    return res.json(snap.val());
+    const state = snap.val() || {};
+    return res.json({
+      tables: Array.isArray(state.tables) ? state.tables : [],
+      tableZones: Array.isArray(state.tableZones) && state.tableZones.length > 0 ? state.tableZones : TABLE_ZONES,
+      menu: Array.isArray(state.menu) ? state.menu : [],
+      orders: Array.isArray(state.orders) ? state.orders : [],
+      version: state.version || 1,
+    });
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }
