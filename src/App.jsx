@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  CheckCircle2,
+  LayoutDashboard,
   LogIn,
   LogOut,
   Moon,
@@ -98,6 +100,29 @@ export function App() {
     setFeedbackEvent({ id: Date.now(), type, tableCode });
   }, []);
 
+  const toastText = useMemo(() => {
+    if (!feedbackEvent) return null;
+    const t = feedbackEvent.tableCode ? ` (${feedbackEvent.tableCode})` : '';
+    switch (feedbackEvent.type) {
+      case 'order-placed':
+        return `Order sent to kitchen${t}!`;
+      case 'ticket-bumped':
+        return `Kitchen ticket updated${t}.`;
+      case 'table-updated':
+        return `Table updated${t}.`;
+      case 'qr-generated':
+        return `QR codes synced${t}.`;
+      default:
+        return 'Saved successfully.';
+    }
+  }, [feedbackEvent]);
+
+  useEffect(() => {
+    if (!feedbackEvent) return;
+    const id = window.setTimeout(() => setFeedbackEvent(null), 3200);
+    return () => window.clearTimeout(id);
+  }, [feedbackEvent]);
+
   const currentRoleMeta = auth.currentUser ? ROLE_META[auth.currentUser.role] : null;
 
   return (
@@ -133,6 +158,16 @@ export function App() {
           <div className="flex items-center gap-2 shrink-0">
             {auth.currentUser ? (
               <div className="flex items-center gap-1.5">
+                {!location.pathname.startsWith(currentRoleMeta?.defaultRoute || '/__none__') && (
+                  <button
+                    type="button"
+                    onClick={() => navigate(currentRoleMeta?.defaultRoute || '/')}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[var(--brand-maroon)] text-white dark:text-[#141210] text-xs font-bold cursor-pointer"
+                  >
+                    <LayoutDashboard className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">{currentRoleMeta?.shortLabel}</span>
+                  </button>
+                )}
                 <span
                   className={`hidden md:inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border ${currentRoleMeta?.badgeClass}`}
                 >
@@ -307,6 +342,17 @@ export function App() {
           </Routes>
         </div>
       </main>
+
+      {toastText && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="animate-card-in fixed bottom-5 right-5 z-50 no-print inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--ink-primary)] text-[var(--surface-card)] text-xs font-bold shadow-xl border border-[var(--brand-gold)]/50"
+        >
+          <CheckCircle2 className="w-4 h-4 text-[var(--brand-gold-bright)] shrink-0" />
+          <span>{toastText}</span>
+        </div>
+      )}
     </div>
   );
 }

@@ -54,8 +54,12 @@ export const CustomerPortal = ({
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [dietaryFilter, setDietaryFilter] = useState('all');
   const [cart, setCart] = useState([]);
-  const [customerName, setCustomerName] = useState('');
-  const [customerPhone, setCustomerPhone] = useState('');
+  const [customerName, setCustomerName] = useState(() => {
+    try { return localStorage.getItem('rudra_guest_name') || ''; } catch { return ''; }
+  });
+  const [customerPhone, setCustomerPhone] = useState(() => {
+    try { return localStorage.getItem('rudra_guest_phone') || ''; } catch { return ''; }
+  });
   const [orderFormError, setOrderFormError] = useState(null);
   const [orderGuestNote, setOrderGuestNote] = useState('');
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
@@ -222,6 +226,12 @@ export const CustomerPortal = ({
       return;
     }
     setOrderFormError(null);
+    try {
+      localStorage.setItem('rudra_guest_name', cleanName);
+      localStorage.setItem('rudra_guest_phone', customerPhone.trim());
+    } catch {
+      // ignore
+    }
     const created = onPlaceOrder(currentTable.code, cart, orderGuestNote, {
       name: cleanName,
       phone: customerPhone.trim(),
