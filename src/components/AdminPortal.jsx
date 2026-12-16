@@ -8,15 +8,18 @@ function getTableQrUrl(code) {
     url.searchParams.set('table', code);
     return url.toString();
 }
-export const AdminPortal = ({ tables, menu, orders, onAddTable, onUpdateTable, onDeleteTable, onSetTableCount, onSettleTable, onAddMenuItem, onUpdateMenuItem, onDeleteMenuItem, onToggleMenuStock, onAdvanceOrder, onResetDemoData, onFeedback, }) => {
+export const AdminPortal = ({ tables, tableZones = TABLE_ZONES, menu, orders, onAddTable, onAddTableZone, onDeleteTableZone, onUpdateTable, onDeleteTable, onSettleTable, onAddMenuItem, onUpdateMenuItem, onDeleteMenuItem, onToggleMenuStock, onAdvanceOrder, onResetDemoData, onFeedback, }) => {
     const [tab, setTab] = useState('tables');
     const [selectedTableCode, setSelectedTableCode] = useState(tables[0]?.code);
-    const [tableCountInput, setTableCountInput] = useState(tables.length);
+    // Table Category (Zone) Form
+    const resolvedZones = tableZones && tableZones.length > 0 ? tableZones : TABLE_ZONES;
+    const [newZoneName, setNewZoneName] = useState('');
+    const [zoneFormMsg, setZoneFormMsg] = useState(null);
     // Add Table Form
     const [newCode, setNewCode] = useState('');
-    const [newZone, setNewZone] = useState('Main Dining');
+    const [newZone, setNewZone] = useState(resolvedZones[0]);
+    const effectiveNewZone = resolvedZones.includes(newZone) ? newZone : resolvedZones[0];
     const [newSeats, setNewSeats] = useState(4);
-    const [newStatus, setNewStatus] = useState('available');
     const [tableFormError, setTableFormError] = useState(null);
     // Edit Table Modal
     const [editingTable, setEditingTable] = useState(null);
@@ -42,6 +45,7 @@ export const AdminPortal = ({ tables, menu, orders, onAddTable, onUpdateTable, o
     const [dishDesc, setDishDesc] = useState('');
     const [dishDietary, setDishDietary] = useState(['veg']);
     // Orders Oversight filters
+    const [orderSearch, setOrderSearch] = useState('');
     const [orderTableFilter, setOrderTableFilter] = useState('ALL');
     const [orderStatusFilter, setOrderStatusFilter] = useState('ALL');
     const [kotOrder, setKotOrder] = useState(null);
@@ -74,14 +78,25 @@ export const AdminPortal = ({ tables, menu, orders, onAddTable, onUpdateTable, o
             cancelled = true;
         };
     }, [tables]);
+    const handleAddZoneSubmit = (e) => {
+        e.preventDefault();
+        const res = onAddTableZone?.(newZoneName);
+        if (!res?.ok) {
+            setZoneFormMsg({ type: 'error', text: res?.error || 'Unable to add category.' });
+            return;
+        }
+        setZoneFormMsg({ type: 'ok', text: `Added category "${res.zone}".` });
+        setNewZone(res.zone);
+        setNewZoneName('');
+    };
     const handleAddTableSubmit = (e) => {
         e.preventDefault();
         setTableFormError(null);
         const res = onAddTable({
             code: newCode,
-            zone: newZone,
+            zone: effectiveNewZone,
             seats: newSeats,
-            status: newStatus,
+            status: 'available',
         });
         if (!res.ok) {
             setTableFormError(res.error ?? 'Could not add table.');
@@ -234,19 +249,27 @@ export const AdminPortal = ({ tables, menu, orders, onAddTable, onUpdateTable, o
         });
     }, [menu, menuSearch, menuCatFilter]);
     const filteredOrders = useMemo(() => {
+        const q = orderSearch.trim().toLowerCase();
         return orders
             .filter((o) => {
             if (orderTableFilter !== 'ALL' && o.tableCode !== orderTableFilter)
                 return false;
-            if (orderStatusFilter === 'SETTLED')
-                return Boolean(o.settled);
-            if (orderStatusFilter !== 'ALL') {
-                return !o.settled && o.status === orderStatusFilter;
+            if (orderStatusFilter === 'SETTLED') {
+                if (!o.settled) return false;
+            } else if (orderStatusFilter !== 'ALL') {
+                if (o.settled || o.status !== orderStatusFilter) return false;
             }
-            return true;
+            if (!q) return true;
+            return (
+                o.id.toLowerCase().includes(q) ||
+                o.tableCode.toLowerCase().includes(q) ||
+                (o.customerName || '').toLowerCase().includes(q) ||
+                (o.customerPhone || '').toLowerCase().includes(q) ||
+                o.items.some((it) => it.name.toLowerCase().includes(q))
+            );
         })
             .sort((a, b) => b.createdAt - a.createdAt);
-    }, [orders, orderTableFilter, orderStatusFilter]);
+    }, [orders, orderSearch, orderTableFilter, orderStatusFilter]);
     const stats = useMemo(() => {
         const activeOrders = orders.filter((o) => !o.settled);
         const revenue = orders.reduce((s, o) => s + o.total, 0);
@@ -302,7 +325,7 @@ export const AdminPortal = ({ tables, menu, orders, onAddTable, onUpdateTable, o
             { id: 'tables', label: 'Tables & Floor CRUD', icon: LayoutGrid },
             { id: 'qr', label: 'Table QR Generator', icon: QrCode },
             { id: 'menu', label: 'Menu CRUD', icon: UtensilsCrossed },
-            { id: 'orders', label: 'Orders & Settlement', icon: Receipt },
+            { id: 'orders', label: `Orders & History (${orders.length})`, icon: Receipt },
         ].map((t) => {
             const Icon = t.icon;
             const active = tab === t.id;
@@ -324,36 +347,65 @@ export const AdminPortal = ({ tables, menu, orders, onAddTable, onUpdateTable, o
       {/* TAB 1: TABLES & FLOOR CRUD */}
       {tab === 'tables' && (<div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start no-print">
           <div className="lg:col-span-4 space-y-4">
-            {/* Quick Table Count Sync */}
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                onSetTableCount(tableCountInput);
-                onFeedback('qr-generated');
-              }}
-              className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-4 space-y-3"
-            >
+            {/* Table Categories (Zones) Manager */}
+            <form onSubmit={handleAddZoneSubmit} className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-4 space-y-3">
               <div className="flex items-center justify-between">
-                <h3 className="font-display font-bold text-sm">Total Table Count</h3>
-                <span className="text-xs font-bold tabular-nums px-2 py-0.5 rounded-full bg-[var(--surface-elevated)]">
-                  {tables.length}
-                </span>
+                <h3 className="font-display font-bold text-sm">Table Categories (Zones)</h3>
+                <span className="text-[11px] text-[var(--ink-muted)]">{tableZones.length} categories</span>
               </div>
-              <div className="flex items-center gap-2">
+
+              {zoneFormMsg && (
+                <div className={`p-2 rounded-lg border text-xs font-medium ${zoneFormMsg.type === 'error'
+                    ? 'bg-rose-500/15 border-rose-500/30 text-rose-700 dark:text-rose-300'
+                    : 'bg-emerald-500/15 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'}`}>
+                  {zoneFormMsg.text}
+                </div>
+              )}
+
+              <div className="flex gap-2">
                 <input
-                  type="number"
-                  min={1}
-                  max={100}
-                  value={tableCountInput}
-                  onChange={(e) => setTableCountInput(Number(e.target.value))}
-                  className="w-24 px-3 py-2 rounded-lg border border-[var(--surface-border)] bg-[var(--surface-bg)] text-xs font-bold tabular-nums"
+                  type="text"
+                  value={newZoneName}
+                  onChange={(e) => {
+                    setNewZoneName(e.target.value);
+                    if (zoneFormMsg) setZoneFormMsg(null);
+                  }}
+                  placeholder="e.g. Poolside, Garden Lawn"
+                  className="flex-1 min-w-0 px-3 py-2 rounded-lg border border-[var(--surface-border)] bg-[var(--surface-bg)] text-xs font-semibold"
                 />
                 <button
                   type="submit"
-                  className="flex-1 py-2 rounded-lg font-display font-bold text-xs bg-[var(--brand-gold)] text-[#2A050A] hover:bg-[var(--brand-gold-bright)] transition cursor-pointer"
+                  className="px-3 py-2 rounded-lg font-display font-bold text-xs bg-[var(--brand-maroon)] text-[#F5F2ED] dark:text-[#141210] hover:bg-[var(--brand-maroon-soft)] transition cursor-pointer inline-flex items-center gap-1 shrink-0"
                 >
-                  Apply Count &amp; Sync QRs
+                  <Plus className="w-3.5 h-3.5" />
+                  Add
                 </button>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {resolvedZones.map((z) => (
+                  <span key={z} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border border-[var(--surface-border)] bg-[var(--surface-elevated)] text-[var(--ink-primary)]">
+                    <span>{z}</span>
+                    {onDeleteTableZone && (
+                      <button
+                        type="button"
+                        title={`Remove ${z}`}
+                        onClick={() => {
+                          const res = onDeleteTableZone(z);
+                          if (!res?.ok) {
+                            setZoneFormMsg({ type: 'error', text: res?.error });
+                          } else {
+                            setZoneFormMsg(null);
+                            if (newZone === z) setNewZone(tableZones.find((x) => x !== z) || '');
+                          }
+                        }}
+                        className="text-[var(--ink-muted)] hover:text-rose-600 cursor-pointer"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    )}
+                  </span>
+                ))}
               </div>
             </form>
 
@@ -372,9 +424,9 @@ export const AdminPortal = ({ tables, menu, orders, onAddTable, onUpdateTable, o
 
             <div className="grid grid-cols-2 gap-2.5">
               <div className="space-y-1">
-                <label className="text-xs font-semibold">Zone / Area</label>
-                <select value={newZone} onChange={(e) => setNewZone(e.target.value)} className="w-full px-2.5 py-2 rounded-lg border border-[var(--surface-border)] bg-[var(--surface-bg)] text-xs">
-                  {TABLE_ZONES.map((z) => (<option key={z} value={z}>
+                <label className="text-xs font-semibold">Category</label>
+                <select value={effectiveNewZone} onChange={(e) => setNewZone(e.target.value)} className="w-full px-2.5 py-2 rounded-lg border border-[var(--surface-border)] bg-[var(--surface-bg)] text-xs text-[var(--ink-primary)]">
+                  {resolvedZones.map((z) => (<option key={z} value={z}>
                       {z}
                     </option>))}
                 </select>
@@ -383,17 +435,6 @@ export const AdminPortal = ({ tables, menu, orders, onAddTable, onUpdateTable, o
                 <label className="text-xs font-semibold">Seats</label>
                 <input type="number" min={1} max={20} value={newSeats} onChange={(e) => setNewSeats(Number(e.target.value))} className="w-full px-3 py-2 rounded-lg border border-[var(--surface-border)] bg-[var(--surface-bg)] text-xs tabular-nums"/>
               </div>
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-xs font-semibold">Initial Status</label>
-              <select value={newStatus} onChange={(e) => setNewStatus(e.target.value)} className="w-full px-2.5 py-2 rounded-lg border border-[var(--surface-border)] bg-[var(--surface-bg)] text-xs">
-                <option value="available">Available</option>
-                <option value="ordering">Ordering</option>
-                <option value="preparing">Preparing</option>
-                <option value="ready">Ready</option>
-                <option value="bill-requested">Bill Requested</option>
-              </select>
             </div>
 
             <button type="submit" className="w-full py-2.5 rounded-lg font-display font-bold text-xs bg-[var(--brand-maroon)] text-[#F5F2ED] dark:text-[#141210] hover:bg-[var(--brand-maroon-soft)] transition cursor-pointer inline-flex items-center justify-center gap-1.5">
@@ -573,43 +614,83 @@ export const AdminPortal = ({ tables, menu, orders, onAddTable, onUpdateTable, o
           </div>
         </div>)}
 
-      {/* TAB 4: ORDERS & SETTLEMENT */}
+      {/* TAB 4: ORDERS & HISTORY */}
       {tab === 'orders' && (<div className="space-y-4 no-print">
-          <div className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-3.5 flex flex-wrap items-center gap-3">
-            <select value={orderTableFilter} onChange={(e) => setOrderTableFilter(e.target.value)} className="px-2.5 py-1.5 rounded-lg border border-[var(--surface-border)] bg-[var(--surface-bg)] text-xs font-semibold">
-              <option value="ALL">All Tables / Rooms</option>
-              {tables.map((t) => (<option key={t.id} value={t.code}>
-                  {t.code}
-                </option>))}
-            </select>
+          <div className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2.5 flex-1">
+              <div className="relative min-w-[200px] flex-1 max-w-xs">
+                <Search className="w-3.5 h-3.5 text-[var(--ink-muted)] absolute left-3 top-1/2 -translate-y-1/2"/>
+                <input type="text" value={orderSearch} onChange={(e) => setOrderSearch(e.target.value)} placeholder="Search order ID, guest, phone, dish..." className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-[var(--surface-border)] bg-[var(--surface-bg)] text-xs"/>
+              </div>
 
-            <select value={orderStatusFilter} onChange={(e) => setOrderStatusFilter(e.target.value)} className="px-2.5 py-1.5 rounded-lg border border-[var(--surface-border)] bg-[var(--surface-bg)] text-xs font-semibold">
-              <option value="ALL">All Statuses</option>
-              <option value="placed">Placed</option>
-              <option value="preparing">Preparing</option>
-              <option value="ready">Ready</option>
-              <option value="served">Served (Unsettled)</option>
-              <option value="SETTLED">Settled History</option>
-            </select>
+              <select value={orderTableFilter} onChange={(e) => setOrderTableFilter(e.target.value)} className="px-2.5 py-1.5 rounded-lg border border-[var(--surface-border)] bg-[var(--surface-bg)] text-xs font-semibold">
+                <option value="ALL">All Tables / Rooms</option>
+                {tables.map((t) => (<option key={t.id} value={t.code}>
+                    {t.code}
+                  </option>))}
+              </select>
+
+              <select value={orderStatusFilter} onChange={(e) => setOrderStatusFilter(e.target.value)} className="px-2.5 py-1.5 rounded-lg border border-[var(--surface-border)] bg-[var(--surface-bg)] text-xs font-semibold">
+                <option value="ALL">All Orders ({orders.length})</option>
+                <option value="placed">Placed</option>
+                <option value="accepted">Accepted</option>
+                <option value="preparing">Preparing</option>
+                <option value="ready">Ready</option>
+                <option value="served">Served (Unsettled)</option>
+                <option value="SETTLED">Settled History</option>
+              </select>
+
+              {(orderSearch || orderTableFilter !== 'ALL' || orderStatusFilter !== 'ALL') && (
+                <button type="button" onClick={() => { setOrderSearch(''); setOrderTableFilter('ALL'); setOrderStatusFilter('ALL'); }} className="px-2.5 py-1.5 rounded-lg border border-[var(--surface-border)] text-xs font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] cursor-pointer">
+                  Clear
+                </button>
+              )}
+            </div>
+
+            <div className="text-xs font-semibold text-[var(--ink-secondary)] tabular-nums">
+              Showing {filteredOrders.length} of {orders.length} · ₹{filteredOrders.reduce((s, o) => s + o.total, 0).toLocaleString('en-IN')}
+            </div>
           </div>
 
+          {filteredOrders.length === 0 ? (
+            <div className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-8 text-center text-xs text-[var(--ink-muted)]">
+              No orders match the current filters.
+            </div>
+          ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {filteredOrders.map((o) => (<div key={o.id} className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-4 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <span className="font-display font-bold text-sm tabular-nums">
-                      {o.tableCode}
-                    </span>
-                    <span className="text-xs font-mono text-[var(--ink-muted)] tabular-nums">
-                      {o.id}
-                    </span>
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-display font-bold text-sm tabular-nums">
+                        {o.tableCode}
+                      </span>
+                      <span className="text-xs font-mono text-[var(--ink-muted)] tabular-nums">
+                        {o.id}
+                      </span>
+                      {(o.customerName || o.customerPhone) && (
+                        <span className="text-xs font-semibold text-[var(--ink-secondary)]">
+                          · {o.customerName || 'Guest'}
+                          {o.customerPhone ? ` (${o.customerPhone})` : ''}
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[11px] text-[var(--ink-muted)] mt-0.5 tabular-nums">
+                      {new Date(o.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}
+                    </div>
                   </div>
-                  <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold uppercase ${o.settled
+                  <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold uppercase shrink-0 ${o.settled
                     ? 'bg-[var(--surface-elevated)] text-[var(--ink-muted)]'
                     : 'bg-[var(--brand-gold)]/20 text-[var(--brand-maroon)] dark:text-[var(--brand-gold-bright)]'}`}>
                     {o.settled ? 'Settled' : o.status}
                   </span>
                 </div>
+
+                {o.guestNote && (
+                  <div className="px-2.5 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/25 text-[11px] font-medium text-amber-800 dark:text-amber-300">
+                    Note: {o.guestNote}
+                  </div>
+                )}
 
                 <div className="text-xs space-y-1.5 text-[var(--ink-secondary)]">
                   {o.items.map((it) => (<div key={it.id} className="flex items-center justify-between gap-2">
@@ -649,6 +730,7 @@ export const AdminPortal = ({ tables, menu, orders, onAddTable, onUpdateTable, o
                 </div>
               </div>))}
           </div>
+          )}
         </div>)}
 
       {/* Printable QR Tent Card Modal */}
@@ -660,8 +742,8 @@ export const AdminPortal = ({ tables, menu, orders, onAddTable, onUpdateTable, o
               </button>
             </div>
 
-            <div className="w-16 h-16 mx-auto rounded-full overflow-hidden border-2 border-[#E5C158]/70 bg-[#3B0810]">
-              <img src={BRAND_INFO.logoPath} alt="Rudra Inn" className="w-full h-full object-cover scale-[1.18]"/>
+            <div className="w-20 h-20 mx-auto rounded-2xl overflow-hidden border-2 border-[#E5C158]/80 bg-[#3B0810] shadow-md">
+              <img src={BRAND_INFO.logoPath} alt="Rudra Inn" className="w-full h-full object-cover"/>
             </div>
             <div>
               <h3 className="font-display font-extrabold text-xl tracking-wide text-[#F7E396]">
@@ -721,7 +803,7 @@ export const AdminPortal = ({ tables, menu, orders, onAddTable, onUpdateTable, o
               <div className="space-y-1">
                 <label className="text-xs font-semibold">Zone</label>
                 <select value={editZone} onChange={(e) => setEditZone(e.target.value)} className="w-full px-2 py-2 rounded-lg border border-[var(--surface-border)] bg-[var(--surface-bg)] text-xs">
-                  {TABLE_ZONES.map((z) => (<option key={z} value={z}>
+                  {tableZones.map((z) => (<option key={z} value={z}>
                       {z}
                     </option>))}
                 </select>

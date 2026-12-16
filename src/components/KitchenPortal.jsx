@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, Bell, BellOff, Check, CheckCircle2, ChefHat, Clock, Flame, PackageX, Search, Utensils, } from 'lucide-react';
+import { AlertTriangle, Bell, BellOff, Check, CheckCircle2, ChefHat, Clock, Flame, History, Layers, PackageX, Printer, Search, Utensils, X } from 'lucide-react';
 import { getDishImage, handleDishImageError } from '../data/dishImages';
 function playKitchenChime() {
     try {
@@ -43,21 +43,56 @@ function formatTimer(ms) {
 export const KitchenPortal = ({ orders, menu, onAdvanceOrder, onToggleItemPrepped, onToggleMenuStock, onFeedback, }) => {
     const [chimeEnabled, setChimeEnabled] = useState(true);
     const [stockSearch, setStockSearch] = useState('');
+    const [stockOnlyOut, setStockOnlyOut] = useState(false);
     const [showStockDrawer, setShowStockDrawer] = useState(false);
+    const [showBatchPrep, setShowBatchPrep] = useState(true);
+    const [showServedDrawer, setShowServedDrawer] = useState(false);
+    const [ticketSearch, setTicketSearch] = useState('');
+    const [kotTicket, setKotTicket] = useState(null);
     const [nowTick, setNowTick] = useState(() => Date.now());
     useEffect(() => {
         const id = window.setInterval(() => setNowTick(Date.now()), 1000);
         return () => window.clearInterval(id);
     }, []);
+    const matchesTicketFilter = useMemo(() => {
+        const q = ticketSearch.trim().toLowerCase();
+        return (o) => {
+            if (!q) return true;
+            return (
+                o.tableCode.toLowerCase().includes(q) ||
+                o.id.toLowerCase().includes(q) ||
+                (o.customerName || '').toLowerCase().includes(q) ||
+                o.items.some((it) => it.name.toLowerCase().includes(q))
+            );
+        };
+    }, [ticketSearch]);
     const incoming = useMemo(() => orders
-        .filter((o) => o.status === 'placed' || o.status === 'accepted')
-        .sort((a, b) => a.createdAt - b.createdAt), [orders]);
+        .filter((o) => (o.status === 'placed' || o.status === 'accepted') && matchesTicketFilter(o))
+        .sort((a, b) => a.createdAt - b.createdAt), [orders, matchesTicketFilter]);
     const preparing = useMemo(() => orders
-        .filter((o) => o.status === 'preparing')
-        .sort((a, b) => a.createdAt - b.createdAt), [orders]);
+        .filter((o) => o.status === 'preparing' && matchesTicketFilter(o))
+        .sort((a, b) => a.createdAt - b.createdAt), [orders, matchesTicketFilter]);
     const ready = useMemo(() => orders
-        .filter((o) => o.status === 'ready')
-        .sort((a, b) => a.createdAt - b.createdAt), [orders]);
+        .filter((o) => o.status === 'ready' && matchesTicketFilter(o))
+        .sort((a, b) => a.createdAt - b.createdAt), [orders, matchesTicketFilter]);
+    const recentServed = useMemo(() => orders
+        .filter((o) => o.status === 'served')
+        .sort((a, b) => (b.servedAt || b.updatedAt) - (a.servedAt || a.updatedAt))
+        .slice(0, 12), [orders]);
+    const batchPrepItems = useMemo(() => {
+        const counts = new Map();
+        for (const o of orders) {
+            if (o.status !== 'placed' && o.status !== 'accepted' && o.status !== 'preparing') continue;
+            for (const it of o.items) {
+                if (it.prepped) continue;
+                const key = it.variantLabel ? `${it.name} (${it.variantLabel})` : it.name;
+                counts.set(key, (counts.get(key) || 0) + it.quantity);
+            }
+        }
+        return Array.from(counts.entries())
+            .map(([label, qty]) => ({ label, qty }))
+            .sort((a, b) => b.qty - a.qty);
+    }, [orders]);
     const prevIncomingIdsRef = useRef(new Set(incoming.map((o) => o.id)));
     useEffect(() => {
         const currentIds = new Set(incoming.map((o) => o.id));
@@ -76,10 +111,12 @@ export const KitchenPortal = ({ orders, menu, onAdvanceOrder, onToggleItemPreppe
     const outOfStockCount = useMemo(() => menu.filter((m) => !m.available).length, [menu]);
     const filteredStockMenu = useMemo(() => {
         const q = stockSearch.trim().toLowerCase();
-        if (!q)
-            return menu;
-        return menu.filter((m) => m.name.toLowerCase().includes(q) || m.category.toLowerCase().includes(q));
-    }, [menu, stockSearch]);
+        return menu.filter((m) => {
+            if (stockOnlyOut && m.available) return false;
+            if (!q) return true;
+            return m.name.toLowerCase().includes(q) || m.category.toLowerCase().includes(q);
+        });
+    }, [menu, stockSearch, stockOnlyOut]);
     const renderTicket = (order, column) => {
         const elapsedMs = nowTick - order.createdAt;
         const elapsedMin = elapsedMs / 60_000;
@@ -104,6 +141,12 @@ export const KitchenPortal = ({ orders, menu, onAdvanceOrder, onToggleItemPreppe
             <p className="text-[11px] text-[var(--ink-muted)] tabular-nums mt-0.5">
               {preppedCount}/{order.items.length} dishes prepped
             </p>
+            {(order.customerName || order.customerPhone) && (
+              <p className="text-[11px] font-semibold text-[var(--ink-primary)] mt-0.5">
+                {order.customerName || 'Guest'}
+                {order.customerPhone ? ` · ${order.customerPhone}` : ''}
+              </p>
+            )}
           </div>
 
           <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-mono font-bold tabular-nums ${slaState === 'urgent'
@@ -147,26 +190,34 @@ export const KitchenPortal = ({ orders, menu, onAdvanceOrder, onToggleItemPreppe
             </button>))}
         </div>
 
-        {/* Action Button */}
-        <div className="pt-1">
+        {/* Action Button + KOT */}
+        <div className="pt-1 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setKotTicket(order)}
+            title="View / Print KOT"
+            className="p-2 rounded-lg border border-[var(--surface-border)] bg-[var(--surface-bg)] text-[var(--ink-secondary)] hover:border-[var(--brand-gold)] hover:text-[var(--ink-primary)] transition cursor-pointer shrink-0"
+          >
+            <Printer className="w-3.5 h-3.5" />
+          </button>
           {column === 'incoming' && (<button type="button" onClick={() => {
                     onAdvanceOrder(order.id, 'preparing');
                     onFeedback('ticket-bumped', order.tableCode);
-                }} className="w-full py-2 rounded-lg font-display font-bold text-xs bg-[var(--brand-maroon)] text-[#F5F2ED] dark:text-[#141210] hover:bg-[var(--brand-maroon-soft)] transition cursor-pointer flex items-center justify-center gap-1.5">
+                }} className="flex-1 py-2 rounded-lg font-display font-bold text-xs bg-[var(--brand-maroon)] text-[#F5F2ED] dark:text-[#141210] hover:bg-[var(--brand-maroon-soft)] transition cursor-pointer flex items-center justify-center gap-1.5">
               <Flame className="w-3.5 h-3.5"/>
               Accept &amp; Start Preparing
             </button>)}
           {column === 'preparing' && (<button type="button" onClick={() => {
                     onAdvanceOrder(order.id, 'ready');
                     onFeedback('ticket-bumped', order.tableCode);
-                }} className="w-full py-2 rounded-lg font-display font-bold text-xs bg-[var(--brand-gold)] text-[#2A050A] hover:bg-[var(--brand-gold-bright)] transition cursor-pointer flex items-center justify-center gap-1.5">
+                }} className="flex-1 py-2 rounded-lg font-display font-bold text-xs bg-[var(--brand-gold)] text-[#2A050A] hover:bg-[var(--brand-gold-bright)] transition cursor-pointer flex items-center justify-center gap-1.5">
               <CheckCircle2 className="w-3.5 h-3.5"/>
               Mark Ready to Serve
             </button>)}
           {column === 'ready' && (<button type="button" onClick={() => {
                     onAdvanceOrder(order.id, 'served');
                     onFeedback('ticket-bumped', order.tableCode);
-                }} className="w-full py-2 rounded-lg font-display font-bold text-xs bg-[var(--brand-gold)] text-[#2A050A] hover:bg-[var(--brand-gold-bright)] transition cursor-pointer flex items-center justify-center gap-1.5">
+                }} className="flex-1 py-2 rounded-lg font-display font-bold text-xs bg-[var(--brand-gold)] text-[#2A050A] hover:bg-[var(--brand-gold-bright)] transition cursor-pointer flex items-center justify-center gap-1.5">
               <Utensils className="w-3.5 h-3.5"/>
               Mark Served / Bump
             </button>)}
@@ -191,6 +242,41 @@ export const KitchenPortal = ({ orders, menu, onAdvanceOrder, onToggleItemPreppe
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--ink-muted)]" />
+            <input
+              type="text"
+              value={ticketSearch}
+              onChange={(e) => setTicketSearch(e.target.value)}
+              placeholder="Filter table or dish..."
+              className="w-40 sm:w-48 pl-8 pr-2.5 py-1.5 rounded-lg border border-[var(--surface-border)] bg-[var(--surface-bg)] text-xs"
+            />
+          </div>
+
+          {incoming.length > 1 && (
+            <button
+              type="button"
+              onClick={() => {
+                for (const o of incoming) onAdvanceOrder(o.id, 'preparing');
+                onFeedback('ticket-bumped', 'ALL');
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold bg-[var(--brand-maroon)] text-white cursor-pointer"
+            >
+              <Flame className="w-3.5 h-3.5" />
+              Accept All ({incoming.length})
+            </button>
+          )}
+
+          <button type="button" onClick={() => setShowBatchPrep((v) => !v)} className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${showBatchPrep ? 'border-[var(--brand-gold)]/50 bg-[var(--brand-gold)]/15 text-[var(--brand-maroon)] dark:text-[var(--brand-gold-bright)]' : 'border-[var(--surface-border)] bg-[var(--surface-bg)] text-[var(--ink-secondary)]'}`}>
+            <Layers className="w-3.5 h-3.5" />
+            Batch Prep
+          </button>
+
+          <button type="button" onClick={() => setShowServedDrawer((v) => !v)} className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer ${showServedDrawer ? 'border-[var(--brand-gold)]/50 bg-[var(--brand-gold)]/15' : 'border-[var(--surface-border)] bg-[var(--surface-bg)]'}`}>
+            <History className="w-3.5 h-3.5" />
+            Served ({recentServed.length})
+          </button>
+
           <button type="button" onClick={() => {
             const next = !chimeEnabled;
             setChimeEnabled(next);
@@ -224,9 +310,22 @@ export const KitchenPortal = ({ orders, menu, onAdvanceOrder, onToggleItemPreppe
                 Toggling an item immediately updates the Customer QR Menu across all tables.
               </p>
             </div>
-            <div className="relative w-full sm:w-64">
-              <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ink-muted)]"/>
-              <input type="text" value={stockSearch} onChange={(e) => setStockSearch(e.target.value)} placeholder="Filter dish or category..." className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-[var(--surface-border)] bg-[var(--surface-bg)] text-xs"/>
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              <button
+                type="button"
+                onClick={() => setStockOnlyOut((v) => !v)}
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer shrink-0 ${
+                  stockOnlyOut
+                    ? 'border-rose-500/40 bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                    : 'border-[var(--surface-border)] bg-[var(--surface-bg)] text-[var(--ink-secondary)]'
+                }`}
+              >
+                86&apos;d Only ({outOfStockCount})
+              </button>
+              <div className="relative flex-1 sm:w-64">
+                <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ink-muted)]"/>
+                <input type="text" value={stockSearch} onChange={(e) => setStockSearch(e.target.value)} placeholder="Filter dish or category..." className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-[var(--surface-border)] bg-[var(--surface-bg)] text-xs"/>
+              </div>
             </div>
           </div>
 
@@ -246,6 +345,62 @@ export const KitchenPortal = ({ orders, menu, onAdvanceOrder, onToggleItemPreppe
               </button>))}
           </div>
         </div>)}
+
+      {/* Batch Prep Aggregator (All-Day Dish Counts) */}
+      {showBatchPrep && batchPrepItems.length > 0 && (
+        <div className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-3.5 space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--ink-muted)]">
+              Active Batch Prep Queue (Unprepped Items)
+            </span>
+            <span className="text-[11px] text-[var(--ink-muted)]">
+              {batchPrepItems.reduce((s, b) => s + b.qty, 0)} dishes total
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {batchPrepItems.map((b) => (
+              <span
+                key={b.label}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[var(--brand-gold)]/35 bg-[var(--surface-elevated)] text-xs font-semibold"
+              >
+                <strong className="font-display text-[var(--brand-maroon)] dark:text-[var(--brand-gold-bright)] tabular-nums">
+                  {b.qty}×
+                </strong>
+                <span>{b.label}</span>
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Recently Served History Drawer */}
+      {showServedDrawer && (
+        <div className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-4 space-y-2.5">
+          <div className="flex items-center justify-between">
+            <h3 className="font-display font-bold text-sm">Recently Served / Bumped</h3>
+            <span className="text-xs text-[var(--ink-muted)]">Last {recentServed.length} tickets</span>
+          </div>
+          {recentServed.length === 0 ? (
+            <p className="text-xs text-[var(--ink-muted)]">No served orders yet.</p>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {recentServed.map((o) => (
+                <div key={o.id} className="rounded-lg border border-[var(--surface-border)] bg-[var(--surface-bg)] p-2.5 text-xs space-y-1">
+                  <div className="flex items-center justify-between font-bold">
+                    <span>{o.tableCode} · {o.id}</span>
+                    <span className="text-[10px] text-[var(--ink-muted)] font-normal">
+                      {new Date(o.servedAt || o.updatedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-[var(--ink-secondary)] truncate">
+                    {o.items.map((it) => `${it.quantity}× ${it.name}`).join(', ')}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* 3-Column KDS Board */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
@@ -300,5 +455,47 @@ export const KitchenPortal = ({ orders, menu, onAdvanceOrder, onToggleItemPreppe
             </div>)}
         </div>
       </div>
+
+      {/* KOT Print Modal */}
+      {kotTicket && (
+        <div className="animate-backdrop-in fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+          <div className="animate-modal-in w-full max-w-xs rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-5 space-y-3 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-[var(--surface-border)] pb-2 no-print">
+              <span className="font-display font-bold text-sm">Kitchen Order Ticket (KOT)</span>
+              <button type="button" onClick={() => setKotTicket(null)} className="p-1 rounded hover:bg-[var(--surface-elevated)] cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="font-mono text-xs space-y-2">
+              <div className="flex justify-between font-bold">
+                <span>{kotTicket.tableCode}</span>
+                <span>{kotTicket.id}</span>
+              </div>
+              {kotTicket.customerName && (
+                <div>Guest: {kotTicket.customerName} {kotTicket.customerPhone ? `(${kotTicket.customerPhone})` : ''}</div>
+              )}
+              {kotTicket.guestNote && (
+                <div className="p-1.5 rounded bg-amber-500/15 font-semibold">Note: {kotTicket.guestNote}</div>
+              )}
+              <div className="border-t border-dashed border-[var(--surface-border)] pt-2 space-y-1">
+                {kotTicket.items.map((it) => (
+                  <div key={it.id}>
+                    <div>{it.quantity}× {it.name}{it.variantLabel ? ` (${it.variantLabel})` : ''}</div>
+                    {it.notes && <div className="pl-3 text-[11px] opacity-80">* {it.notes}</div>}
+                  </div>
+                ))}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="w-full py-2 rounded-lg font-display font-bold text-xs bg-[var(--brand-maroon)] text-white cursor-pointer flex items-center justify-center gap-1.5 no-print"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              Print KOT
+            </button>
+          </div>
+        </div>
+      )}
     </div>);
 };

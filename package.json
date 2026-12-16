@@ -4,9 +4,9 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "server": "node server/index.js",
-    "build": "vite build",
+    "dev": "concurrently -n api,web -c yellow,cyan \"node server.js\" \"vite\"",
+    "server": "node server.js",
+    "build": "node --check server.js && vite build",
     "lint": "oxlint",
     "preview": "vite preview"
   },
@@ -31,6 +31,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "concurrently": "^10.1.0",
     "oxlint": "^1.97.0",
     "typescript": "~7.0.2",
     "vite": "^8.4.3"

@@ -4,7 +4,6 @@ import {
   Crown,
   Lock,
   Plus,
-  RotateCcw,
   ShieldCheck,
   Trash2,
   UserCheck,
@@ -23,7 +22,6 @@ export function SuperAdminPortal({
   onAddUser,
   onUpdateUser,
   onDeleteUser,
-  onResetDemoData,
 }) {
   const navigate = useNavigate();
   const [name, setName] = useState('');
@@ -31,7 +29,6 @@ export function SuperAdminPortal({
   const [password, setPassword] = useState('');
   const [role, setRole] = useState(ROLES.KITCHEN);
   const [formMsg, setFormMsg] = useState(null);
-  const [confirmReset, setConfirmReset] = useState(false);
 
   const stats = useMemo(() => {
     const revenue = orders.reduce((sum, o) => sum + (o.total || 0), 0);
@@ -122,7 +119,7 @@ export function SuperAdminPortal({
 
       {/* KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-4">
+        <div className="interactive-card animate-card-in rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-4 hover:shadow-md">
           <div className="text-[11px] font-bold uppercase tracking-wider text-[var(--ink-muted)]">
             Order Volume
           </div>
@@ -341,9 +338,8 @@ export function SuperAdminPortal({
         </div>
       </div>
 
-      {/* Route Middleware Matrix + System Reset */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-start">
-        <div className="lg:col-span-2 rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-5 space-y-3">
+      {/* Route Middleware Matrix */}
+      <div className="rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] p-5 space-y-3">
           <div className="flex items-center gap-2">
             <Lock className="w-4 h-4 text-[var(--brand-gold)]" />
             <h2 className="font-display text-base font-extrabold text-[var(--ink-primary)]">
@@ -390,46 +386,6 @@ export function SuperAdminPortal({
             </table>
           </div>
         </div>
-
-        <div className="rounded-2xl border border-red-500/30 bg-[var(--surface-card)] p-5 space-y-3">
-          <div className="flex items-center gap-2 text-red-600 dark:text-red-400">
-            <RotateCcw className="w-4 h-4" />
-            <h2 className="font-display text-base font-extrabold">System Maintenance</h2>
-          </div>
-          <p className="text-xs text-[var(--ink-secondary)]">
-            Restore seed tables, menu catalog, and sample orders. Only Super Admin has access to this action.
-          </p>
-          {!confirmReset ? (
-            <button
-              type="button"
-              onClick={() => setConfirmReset(true)}
-              className="w-full px-3.5 py-2 rounded-xl text-xs font-bold border border-red-500/40 text-red-600 dark:text-red-400 hover:bg-red-500/10 transition cursor-pointer"
-            >
-              Reset Demo Data
-            </button>
-          ) : (
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  onResetDemoData();
-                  setConfirmReset(false);
-                }}
-                className="flex-1 px-3 py-2 rounded-xl text-xs font-bold bg-red-600 text-white cursor-pointer"
-              >
-                Confirm Reset
-              </button>
-              <button
-                type="button"
-                onClick={() => setConfirmReset(false)}
-                className="px-3 py-2 rounded-xl text-xs font-semibold border border-[var(--surface-border)] cursor-pointer"
-              >
-                Cancel
-              </button>
-            </div>
-          )}
-        </div>
-      </div>
     </div>
   );
 }

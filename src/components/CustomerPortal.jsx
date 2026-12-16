@@ -6,6 +6,7 @@ import {
   Clock,
   Minus,
   Plus,
+  QrCode,
   Receipt,
   Search,
   ShoppingBag,
@@ -15,6 +16,7 @@ import {
 } from 'lucide-react';
 import { getDishImage, handleDishImageError } from '../data/dishImages';
 import { BRAND_INFO, MENU_CATEGORIES } from '../data/seedData';
+import { TableGate } from './TableGate';
 
 const QUICK_NOTES = [
   'Less spicy',
@@ -52,6 +54,9 @@ export const CustomerPortal = ({
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [dietaryFilter, setDietaryFilter] = useState('all');
   const [cart, setCart] = useState([]);
+  const [customerName, setCustomerName] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
+  const [orderFormError, setOrderFormError] = useState(null);
   const [orderGuestNote, setOrderGuestNote] = useState('');
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
 
@@ -68,7 +73,7 @@ export const CustomerPortal = ({
   }, []);
 
   const currentTable = useMemo(
-    () => tables.find((t) => t.code === activeTableCode) ?? tables[0],
+    () => (activeTableCode ? tables.find((t) => t.code === activeTableCode) ?? null : null),
     [tables, activeTableCode]
   );
 
@@ -206,7 +211,21 @@ export const CustomerPortal = ({
 
   const handlePlaceOrder = () => {
     if (!currentTable || cart.length === 0) return;
-    const created = onPlaceOrder(currentTable.code, cart, orderGuestNote);
+    const cleanName = customerName.trim();
+    const cleanPhone = customerPhone.replace(/\D/g, '');
+    if (!cleanName) {
+      setOrderFormError('Please enter your name before placing the order.');
+      return;
+    }
+    if (cleanPhone.length < 10) {
+      setOrderFormError('Please enter a valid 10-digit mobile number.');
+      return;
+    }
+    setOrderFormError(null);
+    const created = onPlaceOrder(currentTable.code, cart, orderGuestNote, {
+      name: cleanName,
+      phone: customerPhone.trim(),
+    });
     if (created) {
       setCart([]);
       setOrderGuestNote('');
@@ -221,6 +240,10 @@ export const CustomerPortal = ({
     () => tableOrders.reduce((sum, o) => sum + o.total, 0),
     [tableOrders]
   );
+
+  if (!currentTable) {
+    return <TableGate tables={tables} onSelectTable={onSelectTableCode} />;
+  }
 
   return (
     <div className="space-y-6">
@@ -250,6 +273,15 @@ export const CustomerPortal = ({
               </option>
             ))}
           </select>
+
+          <button
+            type="button"
+            onClick={() => onSelectTableCode(null)}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-bg)] px-3 py-2 text-xs font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:border-[var(--brand-gold)] transition cursor-pointer"
+          >
+            <QrCode className="w-3.5 h-3.5" />
+            <span>Scan QR</span>
+          </button>
 
           {tableOrders.length > 0 && currentTable && (
             <button
@@ -458,16 +490,17 @@ export const CustomerPortal = ({
             </div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-              {filteredMenu.map((item) => {
+              {filteredMenu.map((item, idx) => {
                 const hasVariants = item.variants && item.variants.length > 0;
                 const qtyInCart = cartQtyByItemId.get(item.id) ?? 0;
 
                 return (
                   <div
                     key={item.id}
-                    className={`group rounded-2xl border overflow-hidden flex flex-col justify-between transition ${
+                    style={{ animationDelay: `${Math.min(idx, 12) * 28}ms` }}
+                    className={`animate-card-in group rounded-2xl border overflow-hidden flex flex-col justify-between ${
                       item.available
-                        ? 'border-[var(--surface-border)] bg-[var(--surface-card)] hover:border-[var(--brand-gold)]/80 hover:shadow-md'
+                        ? 'interactive-card border-[var(--surface-border)] bg-[var(--surface-card)] hover:border-[var(--brand-gold)]/85 hover:shadow-lg'
                         : 'border-[var(--surface-border)] bg-[var(--surface-elevated)]/60 opacity-60'
                     }`}
                   >
@@ -483,7 +516,7 @@ export const CustomerPortal = ({
                           alt={item.name}
                           onError={handleDishImageError}
                           loading="lazy"
-                          className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ease-out"
                         />
                         {!item.available && (
                           <span className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-lg bg-[#141210]/85 text-[#F5F2ED] text-[11px] font-bold">
@@ -636,6 +669,42 @@ export const CustomerPortal = ({
                 ))}
               </div>
 
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block text-[11px] font-semibold text-[var(--ink-secondary)] mb-1">
+                    Your Name *
+                  </label>
+                  <input
+                    type="text"
+                    value={customerName}
+                    onChange={(e) => {
+                      setCustomerName(e.target.value);
+                      if (orderFormError) setOrderFormError(null);
+                    }}
+                    placeholder="e.g., Rahul Verma"
+                    className="w-full px-3 py-2 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-bg)] text-xs focus:outline-none focus:ring-2 focus:ring-[var(--brand-gold)]"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-[var(--ink-secondary)] mb-1">
+                    Mobile Number *
+                  </label>
+                  <input
+                    type="tel"
+                    inputMode="numeric"
+                    value={customerPhone}
+                    onChange={(e) => {
+                      setCustomerPhone(e.target.value);
+                      if (orderFormError) setOrderFormError(null);
+                    }}
+                    placeholder="10-digit mobile"
+                    className="w-full px-3 py-2 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-bg)] text-xs focus:outline-none focus:ring-2 focus:ring-[var(--brand-gold)]"
+                    required
+                  />
+                </div>
+              </div>
+
               <div>
                 <label className="block text-[11px] font-semibold text-[var(--ink-secondary)] mb-1">
                   Kitchen / Table Note (optional)
@@ -648,6 +717,12 @@ export const CustomerPortal = ({
                   className="w-full px-3 py-2 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-bg)] text-xs focus:outline-none focus:ring-2 focus:ring-[var(--brand-gold)]"
                 />
               </div>
+
+              {orderFormError && (
+                <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-[11px] font-semibold text-red-700 dark:text-red-300">
+                  {orderFormError}
+                </div>
+              )}
 
               <div className="border-t border-[var(--surface-border)] pt-3 space-y-1.5 text-xs">
                 <div className="flex justify-between text-[var(--ink-secondary)]">
@@ -750,6 +825,31 @@ export const CustomerPortal = ({
                 </div>
               ))}
             </div>
+            <div className="grid grid-cols-2 gap-2">
+              <input
+                type="text"
+                value={customerName}
+                onChange={(e) => {
+                  setCustomerName(e.target.value);
+                  if (orderFormError) setOrderFormError(null);
+                }}
+                placeholder="Your Name *"
+                className="w-full px-3 py-2.5 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-bg)] text-xs"
+                required
+              />
+              <input
+                type="tel"
+                inputMode="numeric"
+                value={customerPhone}
+                onChange={(e) => {
+                  setCustomerPhone(e.target.value);
+                  if (orderFormError) setOrderFormError(null);
+                }}
+                placeholder="Mobile Number *"
+                className="w-full px-3 py-2.5 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-bg)] text-xs"
+                required
+              />
+            </div>
             <input
               type="text"
               value={orderGuestNote}
@@ -757,6 +857,11 @@ export const CustomerPortal = ({
               placeholder="Kitchen / table note (optional)"
               className="w-full px-3 py-2.5 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-bg)] text-xs"
             />
+            {orderFormError && (
+              <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-[11px] font-semibold text-red-700 dark:text-red-300">
+                {orderFormError}
+              </div>
+            )}
             <button
               type="button"
               onClick={handlePlaceOrder}
@@ -770,8 +875,8 @@ export const CustomerPortal = ({
 
       {/* Item Customization Modal */}
       {customizingItem && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-md rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] overflow-hidden shadow-2xl">
+        <div className="animate-backdrop-in fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="animate-modal-in w-full max-w-md rounded-2xl border border-[var(--surface-border)] bg-[var(--surface-card)] overflow-hidden shadow-2xl">
             <div className="relative h-44 w-full bg-[var(--surface-elevated)]">
               <img
                 src={getDishImage(customizingItem)}

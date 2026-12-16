@@ -5,7 +5,7 @@ export const BRAND_INFO = {
     prepNotice: 'Please wait 15 minutes after placing your order',
     phones: ['6375584780', '9664079819'],
     gstRate: 0.05, // 5% restaurant GST
-    logoPath: '/rudra-logo.jpg',
+    logoPath: '/rudra-logo-clean.jpg',
 };
 export const MENU_CATEGORIES = [
     'Starters I',

@@ -86,13 +86,13 @@ export const BrandCrestStage = ({
       metalness: 0.78,
       roughness: 0.28,
       transparent: true,
-      opacity: theme === 'dark' ? 0.55 : 0.48,
+      opacity: theme === 'dark' ? 0.68 : 0.62,
     });
 
     const crimsonWireMat = new THREE.LineBasicMaterial({
       color: theme === 'dark' ? 0xe0a43b : 0x7a1c24,
       transparent: true,
-      opacity: theme === 'dark' ? 0.35 : 0.28,
+      opacity: theme === 'dark' ? 0.48 : 0.42,
     });
 
     const outerTorus = new THREE.Mesh(
@@ -207,7 +207,7 @@ export const BrandCrestStage = ({
 
       crestGroup.rotation.y = pointer.x * 0.28 * mult;
       crestGroup.rotation.x = -pointer.y * 0.2 * mult;
-      crestGroup.scale.setScalar(1 + pulse * 0.08);
+      crestGroup.scale.setScalar(1.22 + pulse * 0.1);
       pulseLight.intensity = 1.4 + pulse * 3.2;
 
       const posAttr = ptsGeo.getAttribute('position');
@@ -259,12 +259,12 @@ export const BrandCrestStage = ({
 
       {/* Crisp Editorial Foreground */}
       <div className="relative z-10 px-5 py-4 sm:px-6 sm:py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <div className="w-14 h-16 sm:w-16 sm:h-[72px] rounded-full overflow-hidden border-2 border-[var(--brand-gold)]/80 shadow-md shrink-0 bg-[#3B0810] transition-transform duration-300 hover:scale-105">
+        <div className="flex items-center gap-4 sm:gap-5">
+          <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl overflow-hidden border-2 border-[var(--brand-gold)]/90 shadow-lg shrink-0 bg-[#3B0810] transition-transform duration-300 hover:scale-105">
             <img
               src={BRAND_INFO.logoPath}
               alt="Rudra Inn Logo"
-              className="w-full h-full object-cover scale-[1.18]"
+              className="w-full h-full object-cover object-center scale-[1.06]"
             />
           </div>
           <div className="space-y-0.5">

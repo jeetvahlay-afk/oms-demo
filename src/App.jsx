@@ -1,12 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ChefHat,
-  Crown,
   LogIn,
   LogOut,
   Moon,
-  QrCode,
-  ShieldCheck,
   Sun,
 } from 'lucide-react';
 import {
@@ -16,7 +12,7 @@ import {
   useLocation,
   useNavigate,
 } from 'react-router-dom';
-import { canAccessRoute, ROLE_META, ROLES } from './auth/authConfig';
+import { ROLE_META, ROLES } from './auth/authConfig';
 import { ProtectedRoute } from './auth/RouteMiddleware';
 import { useAuthStore } from './auth/useAuthStore';
 import { AdminPortal } from './components/AdminPortal';
@@ -39,7 +35,7 @@ function getInitialTableFromUrl(availableCodes) {
     if (match) return match;
     return tbl.trim();
   }
-  return availableCodes.includes('T-04') ? 'T-04' : availableCodes[0] ?? 'T-01';
+  return null;
 }
 
 export function App() {
@@ -81,47 +77,26 @@ export function App() {
   }, [location.pathname]);
 
   const resolvedTableCode = useMemo(() => {
+    if (!activeTableCode) return null;
     const exists = store.tables.some((t) => t.code === activeTableCode);
     if (exists || store.tables.length === 0) return activeTableCode;
-    return store.tables[0].code;
+    return null;
   }, [store.tables, activeTableCode]);
 
   const handleSelectTableCode = useCallback((code) => {
-    setActiveTableCode(code);
+    setActiveTableCode(code || null);
     const url = new URL(window.location.href);
-    url.searchParams.set('table', code);
+    if (code) {
+      url.searchParams.set('table', code);
+    } else {
+      url.searchParams.delete('table');
+    }
     window.history.replaceState({}, '', url.toString());
   }, []);
 
   const triggerFeedback = useCallback((type, tableCode) => {
     setFeedbackEvent({ id: Date.now(), type, tableCode });
   }, []);
-
-  const kdsActiveCount = useMemo(
-    () =>
-      store.orders.filter(
-        (o) =>
-          o.status === 'placed' ||
-          o.status === 'accepted' ||
-          o.status === 'preparing'
-      ).length,
-    [store.orders]
-  );
-
-  const billRequestCount = useMemo(
-    () => store.tables.filter((t) => t.status === 'bill-requested').length,
-    [store.tables]
-  );
-
-  const showKitchenTab =
-    !auth.currentUser ||
-    canAccessRoute(auth.currentUser, [ROLES.KITCHEN, ROLES.ADMIN, ROLES.SUPER_ADMIN]);
-  const showAdminTab =
-    !auth.currentUser ||
-    canAccessRoute(auth.currentUser, [ROLES.ADMIN, ROLES.SUPER_ADMIN]);
-  const showSuperAdminTab =
-    !auth.currentUser ||
-    canAccessRoute(auth.currentUser, [ROLES.SUPER_ADMIN]);
 
   const currentRoleMeta = auth.currentUser ? ROLE_META[auth.currentUser.role] : null;
 
@@ -130,18 +105,18 @@ export function App() {
       <AmbientStage theme={theme} motionIntensity={motionIntensity} />
       {/* Sleek Sticky Header */}
       <header className="sticky top-0 z-40 border-b border-[var(--surface-border)] bg-[var(--surface-card)]/90 backdrop-blur-md no-print">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-2">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-2">
           {/* Brand Logo & Title */}
           <button
             type="button"
             onClick={() => navigate('/')}
-            className="flex items-center gap-2.5 shrink-0 text-left cursor-pointer"
+            className="flex items-center gap-3 shrink-0 text-left cursor-pointer"
           >
-            <div className="w-8 h-9 rounded-full overflow-hidden border border-[var(--brand-gold)]/70 bg-[#3B0810] shrink-0">
+            <div className="w-11 h-11 rounded-xl overflow-hidden border-2 border-[var(--brand-gold)]/85 bg-[#3B0810] shadow-xs shrink-0">
               <img
                 src={BRAND_INFO.logoPath}
                 alt="Rudra Inn"
-                className="w-full h-full object-cover scale-[1.18]"
+                className="w-full h-full object-cover object-center scale-[1.06]"
               />
             </div>
             <div className="hidden sm:block leading-tight">
@@ -153,80 +128,6 @@ export function App() {
               </span>
             </div>
           </button>
-
-          {/* Route-based Portal Switcher */}
-          <nav
-            className="inline-flex items-center rounded-xl bg-[var(--surface-elevated)] p-1 border border-[var(--surface-border)] overflow-x-auto max-w-full"
-            aria-label="Portals"
-          >
-            <button
-              type="button"
-              onClick={() => navigate('/')}
-              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer shrink-0 ${
-                location.pathname === '/'
-                  ? 'bg-[var(--brand-maroon)] text-[#FFFFFF] dark:text-[#141210] shadow-sm'
-                  : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
-              }`}
-            >
-              <QrCode className="w-3.5 h-3.5" />
-              <span>Guest QR</span>
-            </button>
-
-            {showKitchenTab && (
-              <button
-                type="button"
-                onClick={() => navigate('/kitchen')}
-                className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer shrink-0 ${
-                  location.pathname.startsWith('/kitchen')
-                    ? 'bg-[var(--brand-maroon)] text-[#FFFFFF] dark:text-[#141210] shadow-sm'
-                    : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
-                }`}
-              >
-                <ChefHat className="w-3.5 h-3.5" />
-                <span>Kitchen KDS</span>
-                {auth.currentUser && kdsActiveCount > 0 && (
-                  <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums bg-[var(--brand-gold)] text-[#2A050A]">
-                    {kdsActiveCount}
-                  </span>
-                )}
-              </button>
-            )}
-
-            {showAdminTab && (
-              <button
-                type="button"
-                onClick={() => navigate('/admin')}
-                className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer shrink-0 ${
-                  location.pathname.startsWith('/admin')
-                    ? 'bg-[var(--brand-maroon)] text-[#FFFFFF] dark:text-[#141210] shadow-sm'
-                    : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
-                }`}
-              >
-                <ShieldCheck className="w-3.5 h-3.5" />
-                <span>Admin &amp; Floor</span>
-                {auth.currentUser && billRequestCount > 0 && (
-                  <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums bg-red-600 text-white">
-                    {billRequestCount}
-                  </span>
-                )}
-              </button>
-            )}
-
-            {showSuperAdminTab && (
-              <button
-                type="button"
-                onClick={() => navigate('/super-admin')}
-                className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer shrink-0 ${
-                  location.pathname.startsWith('/super-admin')
-                    ? 'bg-[var(--brand-maroon)] text-[#FFFFFF] dark:text-[#141210] shadow-sm'
-                    : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
-                }`}
-              >
-                <Crown className="w-3.5 h-3.5" />
-                <span>Super Admin</span>
-              </button>
-            )}
-          </nav>
 
           {/* Auth Status + DB Status + Theme Toggle */}
           <div className="flex items-center gap-2 shrink-0">
@@ -246,8 +147,7 @@ export function App() {
                 className={`w-1.5 h-1.5 rounded-full ${
                   store.dbStatus === 'connected' ? 'bg-emerald-500' : 'bg-amber-500'
                 }`}
-              />
-              <span>{store.dbStatus === 'connected' ? 'RTDB Live' : 'RTDB Locked'}</span>
+              />    
             </span>
             {auth.currentUser ? (
               <div className="flex items-center gap-1.5">
@@ -338,7 +238,7 @@ export function App() {
             path="/login"
             element={
               <LoginPage
-                users={auth.users}
+                theme={theme}
                 currentUser={auth.currentUser}
                 onLogin={auth.login}
                 onLogout={auth.logout}
@@ -376,9 +276,12 @@ export function App() {
               >
                 <AdminPortal
                   tables={store.tables}
+                  tableZones={store.tableZones}
                   menu={store.menu}
                   orders={store.orders}
                   onAddTable={store.addTable}
+                  onAddTableZone={store.addTableZone}
+                  onDeleteTableZone={store.deleteTableZone}
                   onUpdateTable={store.updateTable}
                   onDeleteTable={store.deleteTable}
                   onSetTableCount={store.setTableCount}

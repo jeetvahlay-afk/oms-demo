@@ -68,7 +68,7 @@
   }
   100% {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: none;
   }
 }
 
@@ -79,8 +79,36 @@
   }
   100% {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
   }
+}
+
+@keyframes modalIn {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes backdropIn {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes formShake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-8px); }
+  40% { transform: translateX(8px); }
+  60% { transform: translateX(-5px); }
+  80% { transform: translateX(5px); }
 }
 
 @keyframes goldSheen {
@@ -93,11 +121,55 @@
 }
 
 .animate-stage-enter {
-  animation: stageEnter 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: stageEnter 0.44s cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 .animate-card-in {
-  animation: cardFloatIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: cardFloatIn 0.38s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.animate-modal-in {
+  animation: modalIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-backdrop-in {
+  animation: backdropIn 0.24s ease-out both;
+}
+
+.animate-shake {
+  animation: formShake 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+.interactive-card {
+  transition:
+    transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 220ms ease;
+}
+
+.interactive-card:hover {
+  transform: translateY(-3px);
+}
+
+.interactive-card:active {
+  transform: translateY(0) scale(0.99);
+}
+
+button,
+a,
+select,
+input,
+textarea {
+  transition:
+    background-color 200ms ease,
+    border-color 200ms ease,
+    color 200ms ease,
+    box-shadow 220ms ease,
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+button:active:not(:disabled) {
+  transform: scale(0.97);
 }
 
 .gold-sheen-bar {
@@ -122,8 +194,15 @@
 
 @media (prefers-reduced-motion: reduce) {
   .animate-stage-enter,
-  .animate-card-in {
+  .animate-card-in,
+  .animate-modal-in,
+  .animate-backdrop-in {
     animation: none !important;
+  }
+  .interactive-card:hover,
+  .interactive-card:active,
+  button:active:not(:disabled) {
+    transform: none !important;
   }
   .gold-sheen-bar::after {
     animation: none !important;

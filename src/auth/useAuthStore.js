@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ROLES, SEED_USERS } from './authConfig';
+import { apiUrl } from '../lib/apiConfig';
 
 const USERS_KEY = 'rudra_inn_auth_users_v1';
 const SESSION_KEY = 'rudra_inn_auth_session_v1';
 const AUTH_CHANNEL = 'rudra_inn_auth_sync';
-const API_USERS_URL = '/api/oms/users';
-const API_STREAM_URL = '/api/oms/stream';
+const API_USERS_URL = apiUrl('/api/oms/users');
+const API_STREAM_URL = apiUrl('/api/oms/stream');
 
 function loadUsers() {
   try {

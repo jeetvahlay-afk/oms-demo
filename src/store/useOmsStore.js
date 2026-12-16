@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BRAND_INFO, SEED_MENU, SEED_ORDERS, SEED_TABLES } from '../data/seedData';
+import { BRAND_INFO, SEED_MENU, SEED_ORDERS, SEED_TABLES, TABLE_ZONES } from '../data/seedData';
+import { apiUrl } from '../lib/apiConfig';
 const STORAGE_KEY = 'rudra_inn_oms_v1';
 const CHANNEL_NAME = 'rudra_inn_oms_sync';
-const API_STATE_URL = '/api/oms/state';
-const API_STREAM_URL = '/api/oms/stream';
+const API_STATE_URL = apiUrl('/api/oms/state');
+const API_STREAM_URL = apiUrl('/api/oms/stream');
 
 function cleanForRtdb(data) {
     return JSON.parse(JSON.stringify(data));
@@ -16,7 +17,12 @@ function getInitialState() {
             if (Array.isArray(parsed.tables) &&
                 Array.isArray(parsed.menu) &&
                 Array.isArray(parsed.orders)) {
-                return parsed;
+                return {
+                    ...parsed,
+                    tableZones: Array.isArray(parsed.tableZones) && parsed.tableZones.length > 0
+                        ? parsed.tableZones
+                        : TABLE_ZONES,
+                };
             }
         }
     }
@@ -25,6 +31,7 @@ function getInitialState() {
     }
     return {
         tables: SEED_TABLES,
+        tableZones: TABLE_ZONES,
         menu: SEED_MENU,
         orders: SEED_ORDERS,
         version: 1,
@@ -104,6 +111,9 @@ export function useOmsStore() {
                 if (val && Array.isArray(val.tables) && Array.isArray(val.menu)) {
                     const normalized = {
                         tables: val.tables,
+                        tableZones: Array.isArray(val.tableZones) && val.tableZones.length > 0
+                            ? val.tableZones
+                            : TABLE_ZONES,
                         menu: val.menu,
                         orders: Array.isArray(val.orders) ? val.orders : [],
                         version: val.version || 1,
@@ -131,6 +141,9 @@ export function useOmsStore() {
                     if (val && Array.isArray(val.tables) && Array.isArray(val.menu)) {
                         const normalized = {
                             tables: val.tables,
+                            tableZones: Array.isArray(val.tableZones) && val.tableZones.length > 0
+                                ? val.tableZones
+                                : TABLE_ZONES,
                             menu: val.menu,
                             orders: Array.isArray(val.orders) ? val.orders : [],
                             version: val.version || 1,
@@ -189,7 +202,7 @@ export function useOmsStore() {
                 channel.close();
         };
     }, []);
-    const placeOrder = useCallback((tableCode, cartItems, guestNote = '') => {
+    const placeOrder = useCallback((tableCode, cartItems, guestNote = '', customerInfo = {}) => {
         if (cartItems.length === 0)
             return null;
         const now = Date.now();
@@ -203,6 +216,8 @@ export function useOmsStore() {
             status: 'placed',
             createdAt: now,
             updatedAt: now,
+            customerName: customerInfo.name ? String(customerInfo.name).trim() : undefined,
+            customerPhone: customerInfo.phone ? String(customerInfo.phone).trim() : undefined,
             guestNote: guestNote.trim() || undefined,
             subtotal,
             gstAmount,
@@ -325,6 +340,31 @@ export function useOmsStore() {
             tables: [...prev.tables, newTable],
         }));
         return { ok: true, table: newTable };
+    }, [persistAndBroadcast, state.tables]);
+    const addTableZone = useCallback((zoneName) => {
+        const clean = String(zoneName || '').trim();
+        if (!clean)
+            return { ok: false, error: 'Category name is required.' };
+        const currentZones = state.tableZones ?? TABLE_ZONES;
+        if (currentZones.some((z) => z.toLowerCase() === clean.toLowerCase())) {
+            return { ok: false, error: `Category "${clean}" already exists.` };
+        }
+        persistAndBroadcast((prev) => ({
+            ...prev,
+            tableZones: [...(prev.tableZones ?? TABLE_ZONES), clean],
+        }));
+        return { ok: true, zone: clean };
+    }, [persistAndBroadcast, state.tableZones]);
+    const deleteTableZone = useCallback((zoneName) => {
+        const inUse = state.tables.some((t) => t.zone === zoneName);
+        if (inUse) {
+            return { ok: false, error: `Cannot delete "${zoneName}" while tables are assigned to it.` };
+        }
+        persistAndBroadcast((prev) => ({
+            ...prev,
+            tableZones: (prev.tableZones ?? TABLE_ZONES).filter((z) => z !== zoneName),
+        }));
+        return { ok: true };
     }, [persistAndBroadcast, state.tables]);
     const updateTable = useCallback((id, patch) => {
         const now = Date.now();
@@ -449,6 +489,7 @@ export function useOmsStore() {
     const resetDemoData = useCallback(() => {
         const fresh = {
             tables: SEED_TABLES,
+            tableZones: TABLE_ZONES,
             menu: SEED_MENU,
             orders: SEED_ORDERS,
             version: 1,
@@ -474,6 +515,7 @@ export function useOmsStore() {
     }, [writeRtdb]);
     return {
         tables: state.tables,
+        tableZones: state.tableZones ?? TABLE_ZONES,
         menu: state.menu,
         orders: state.orders,
         dbStatus,
@@ -483,6 +525,8 @@ export function useOmsStore() {
         requestBill,
         settleAndResetTable,
         addTable,
+        addTableZone,
+        deleteTableZone,
         updateTable,
         deleteTable,
         setTableCount,
