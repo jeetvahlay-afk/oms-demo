@@ -5,6 +5,7 @@ import { apiUrl } from '../lib/apiConfig';
 const STORAGE_KEY = 'rudra_inn_oms_v1';
 const CHANNEL_NAME = 'rudra_inn_oms_sync';
 const API_STATE_URL = apiUrl('/api/oms/state');
+const API_PUBLIC_MENU_URL = apiUrl('/api/public/menu');
 const API_ORDERS_URL = apiUrl('/api/oms/orders');
 const API_BILL_URL = apiUrl('/api/oms/bill-request');
 const API_STREAM_URL = apiUrl('/api/oms/stream');
@@ -113,7 +114,8 @@ export function useOmsStore() {
         let cancelled = false;
 
         const token = getAuthToken();
-        fetch(API_STATE_URL, token ? { headers: { Authorization: `Bearer ${token}` } } : undefined)
+        const url = token ? API_STATE_URL : API_PUBLIC_MENU_URL;
+        fetch(url, token ? { headers: { Authorization: `Bearer ${token}` } } : undefined)
             .then((r) => (r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status))))
             .then((val) => {
                 if (cancelled) return;

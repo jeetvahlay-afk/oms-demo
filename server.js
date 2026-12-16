@@ -318,12 +318,14 @@ if (!process.env.VERCEL && getApps().length > 0) {
     });
 }
 
-app.get('/api/health', (_req, res) => {
-  res.json({
-    ok: getApps().length > 0,
-    databaseURL: DATABASE_URL,
-    connected: getApps().length > 0,
-  });
+app.get('/api/health', async (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    await getDb().ref('oms/state/version').once('value');
+    return res.json({ ok: true, status: 'connected' });
+  } catch {
+    return res.status(503).json({ ok: false, status: 'disconnected' });
+  }
 });
 
 app.post('/api/auth/login', loginLimiter, async (req, res) => {
@@ -388,13 +390,48 @@ app.get('/api/oms/stream', async (req, res) => {
   });
 });
 
-app.get('/api/oms/state', async (req, res) => {
+app.get('/api/oms/state', requireAuth(['kitchen', 'admin', 'super_admin']), async (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   try {
     await ensureSeeded();
     const snap = await getDb().ref('oms/state').once('value');
-    const stateVal = snap.val();
-    const claims = verifyToken(extractBearer(req));
-    return res.json(claims ? stateVal : sanitizeStateForGuest(stateVal));
+    return res.json(snap.val());
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// Scoped public menu & table catalog (zero orders, zero customer PII)
+app.get('/api/public/menu', async (_req, res) => {
+  try {
+    await ensureSeeded();
+    const snap = await getDb().ref('oms/state').once('value');
+    const state = snap.val() || {};
+    return res.json({
+      tables: Array.isArray(state.tables) ? state.tables : [],
+      tableZones: Array.isArray(state.tableZones) ? state.tableZones : TABLE_ZONES,
+      menu: Array.isArray(state.menu) ? state.menu : [],
+      orders: [],
+      version: state.version || 1,
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// Scoped public active orders for a single table (no phone numbers, no other tables)
+app.get('/api/public/table-orders', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    const tableCode = String(req.query?.table || '').trim();
+    if (!tableCode) return res.json({ orders: [] });
+    await ensureSeeded();
+    const snap = await getDb().ref('oms/state/orders').once('value');
+    const orders = Array.isArray(snap.val()) ? snap.val() : [];
+    const scoped = orders
+      .filter((o) => o.tableCode === tableCode && !o.settled)
+      .map(({ customerPhone: _p, ...rest }) => rest);
+    return res.json({ orders: scoped });
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }
