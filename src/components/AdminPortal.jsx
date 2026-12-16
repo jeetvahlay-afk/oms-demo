@@ -1,8 +1,38 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import QRCode from 'qrcode';
-import { AlertTriangle, CheckCircle2, Download, Edit3, LayoutGrid, Plus, Printer, QrCode, Receipt, RotateCcw, Search, Trash2, UtensilsCrossed, X, } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Download, Edit3, LayoutGrid, Plus, Printer, QrCode, Receipt, RotateCcw, Search, Trash2, Upload, UtensilsCrossed, X, } from 'lucide-react';
+import { getAuthToken } from '../auth/useAuthStore';
 import { getDishImage, handleDishImageError } from '../data/dishImages';
 import { BRAND_INFO, MENU_CATEGORIES, TABLE_ZONES } from '../data/seedData';
+import { apiUrl } from '../lib/apiConfig';
+
+function compressImageToBase64(file) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Failed to read image file.'));
+        reader.onload = () => {
+            const img = new Image();
+            img.onerror = () => reject(new Error('Invalid image file.'));
+            img.onload = () => {
+                const maxW = 640;
+                const maxH = 480;
+                const scale = Math.min(1, maxW / img.width, maxH / img.height);
+                const w = Math.max(1, Math.round(img.width * scale));
+                const h = Math.max(1, Math.round(img.height * scale));
+                const canvas = document.createElement('canvas');
+                canvas.width = w;
+                canvas.height = h;
+                const ctx = canvas.getContext('2d');
+                if (!ctx) return reject(new Error('Canvas unavailable.'));
+                ctx.drawImage(img, 0, 0, w, h);
+                const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+                resolve(dataUrl.replace(/^data:image\/jpeg;base64,/, ''));
+            };
+            img.src = String(reader.result);
+        };
+        reader.readAsDataURL(file);
+    });
+}
 function getTableQrUrl(code) {
     const url = new URL(window.location.origin);
     url.searchParams.set('table', code);
@@ -44,6 +74,10 @@ export const AdminPortal = ({ tables, tableZones = TABLE_ZONES, menu, orders, on
     const [dishPrep, setDishPrep] = useState(15);
     const [dishDesc, setDishDesc] = useState('');
     const [dishDietary, setDishDietary] = useState(['veg']);
+    const [dishImageUrl, setDishImageUrl] = useState('');
+    const [dishUploadBase64, setDishUploadBase64] = useState(null);
+    const [dishImageSaving, setDishImageSaving] = useState(false);
+    const [dishImageError, setDishImageError] = useState(null);
     // Orders Oversight filters
     const [orderSearch, setOrderSearch] = useState('');
     const [orderTableFilter, setOrderTableFilter] = useState('ALL');
@@ -143,6 +177,8 @@ export const AdminPortal = ({ tables, tableZones = TABLE_ZONES, menu, orders, on
         }
     };
     const openMenuModal = (item) => {
+        setDishImageError(null);
+        setDishUploadBase64(null);
         if (item) {
             setEditingMenu(item);
             setDishName(item.name);
@@ -151,6 +187,7 @@ export const AdminPortal = ({ tables, tableZones = TABLE_ZONES, menu, orders, on
             setDishPrep(item.prepMinutes);
             setDishDesc(item.description);
             setDishDietary(item.dietary);
+            setDishImageUrl(item.image || '');
         }
         else {
             setEditingMenu(null);
@@ -160,35 +197,79 @@ export const AdminPortal = ({ tables, tableZones = TABLE_ZONES, menu, orders, on
             setDishPrep(15);
             setDishDesc('');
             setDishDietary(['veg']);
+            setDishImageUrl('');
         }
         setMenuModalOpen(true);
     };
-    const handleSaveMenu = (e) => {
+    const handleDishFileChange = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        setDishImageError(null);
+        try {
+            const b64 = await compressImageToBase64(file);
+            setDishUploadBase64(b64);
+        } catch (err) {
+            setDishImageError(err?.message || 'Could not process image.');
+        }
+    };
+    const handleSaveMenu = async (e) => {
         e.preventDefault();
-        if (!dishName.trim())
+        if (!dishName.trim() || dishImageSaving)
             return;
-        if (editingMenu) {
-            onUpdateMenuItem(editingMenu.id, {
-                name: dishName.trim(),
-                category: dishCategory,
-                price: Number(dishPrice) || 0,
-                prepMinutes: Math.max(1, Number(dishPrep) || 10),
-                description: dishDesc.trim() || 'Freshly prepared at Rudra Inn.',
-                dietary: dishDietary.length > 0 ? dishDietary : ['veg'],
-            });
+        setDishImageError(null);
+        setDishImageSaving(true);
+        try {
+            let targetId = editingMenu?.id;
+            const customUrl = dishImageUrl.trim();
+            if (editingMenu) {
+                onUpdateMenuItem(editingMenu.id, {
+                    name: dishName.trim(),
+                    category: dishCategory,
+                    price: Number(dishPrice) || 0,
+                    prepMinutes: Math.max(1, Number(dishPrep) || 10),
+                    description: dishDesc.trim() || 'Freshly prepared at Rudra Inn.',
+                    dietary: dishDietary.length > 0 ? dishDietary : ['veg'],
+                    ...(customUrl && !dishUploadBase64 ? { image: customUrl } : {}),
+                });
+            }
+            else {
+                const created = onAddMenuItem({
+                    name: dishName.trim(),
+                    category: dishCategory,
+                    price: Number(dishPrice) || 0,
+                    prepMinutes: Math.max(1, Number(dishPrep) || 10),
+                    description: dishDesc.trim() || 'Freshly prepared at Rudra Inn.',
+                    dietary: dishDietary.length > 0 ? dishDietary : ['veg'],
+                    available: true,
+                    ...(customUrl && !dishUploadBase64 ? { image: customUrl } : {}),
+                });
+                targetId = created?.id;
+            }
+
+            if (dishUploadBase64 && targetId) {
+                const token = getAuthToken();
+                const res = await fetch(apiUrl(`/api/dishes/${encodeURIComponent(targetId)}`), {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                    },
+                    body: JSON.stringify({ imageBase64: dishUploadBase64 }),
+                });
+                if (!res.ok) {
+                    const errData = await res.json().catch(() => ({}));
+                    setDishImageError(errData.error || 'Image upload failed.');
+                    setDishImageSaving(false);
+                    return;
+                }
+                onUpdateMenuItem(targetId, {
+                    image: apiUrl(`/api/dishes/${targetId}.jpg?v=${Date.now()}`),
+                });
+            }
+            setMenuModalOpen(false);
+        } finally {
+            setDishImageSaving(false);
         }
-        else {
-            onAddMenuItem({
-                name: dishName.trim(),
-                category: dishCategory,
-                price: Number(dishPrice) || 0,
-                prepMinutes: Math.max(1, Number(dishPrep) || 10),
-                description: dishDesc.trim() || 'Freshly prepared at Rudra Inn.',
-                dietary: dishDietary.length > 0 ? dishDietary : ['veg'],
-                available: true,
-            });
-        }
-        setMenuModalOpen(false);
     };
     const toggleDietaryTag = (tag) => {
         setDishDietary((prev) => prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]);
@@ -870,6 +951,45 @@ export const AdminPortal = ({ tables, tableZones = TABLE_ZONES, menu, orders, on
               </button>
             </div>
 
+            {/* Dish Photo Upload & Preview */}
+            <div className="flex items-center gap-3 p-2.5 rounded-xl border border-[var(--surface-border)] bg-[var(--surface-bg)]">
+              <img
+                src={
+                  dishUploadBase64
+                    ? `data:image/jpeg;base64,${dishUploadBase64}`
+                    : dishImageUrl.trim() || getDishImage(editingMenu || { name: dishName, category: dishCategory })
+                }
+                alt={dishName || 'Dish preview'}
+                onError={handleDishImageError}
+                className="w-16 h-16 rounded-lg object-cover border border-[var(--surface-border)] shrink-0"
+              />
+              <div className="flex-1 min-w-0 space-y-1.5">
+                <div className="flex items-center gap-2">
+                  <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-bold bg-[var(--surface-elevated)] border border-[var(--surface-border)] hover:border-[var(--brand-gold)] cursor-pointer">
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>Upload Photo</span>
+                    <input type="file" accept="image/*" onChange={handleDishFileChange} className="hidden" />
+                  </label>
+                  {dishUploadBase64 && (
+                    <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">Ready</span>
+                  )}
+                </div>
+                <input
+                  type="url"
+                  value={dishImageUrl}
+                  onChange={(e) => {
+                    setDishImageUrl(e.target.value);
+                    setDishUploadBase64(null);
+                  }}
+                  placeholder="Or paste image URL (optional)"
+                  className="w-full px-2.5 py-1 rounded-lg border border-[var(--surface-border)] bg-[var(--surface-card)] text-[11px]"
+                />
+              </div>
+            </div>
+            {dishImageError && (
+              <p className="text-xs font-medium text-rose-600 dark:text-rose-400">{dishImageError}</p>
+            )}
+
             <div className="space-y-1">
               <label className="text-xs font-semibold">Dish Name</label>
               <input type="text" required value={dishName} onChange={(e) => setDishName(e.target.value)} className="w-full px-3 py-2 rounded-lg border border-[var(--surface-border)] bg-[var(--surface-bg)] text-xs"/>
@@ -910,8 +1030,8 @@ export const AdminPortal = ({ tables, tableZones = TABLE_ZONES, menu, orders, on
               </div>
             </div>
 
-            <button type="submit" className="w-full py-2.5 rounded-lg bg-[var(--brand-maroon)] text-[#F5F2ED] dark:text-[#141210] font-display font-bold text-xs cursor-pointer">
-              {editingMenu ? 'Save Dish' : 'Add Dish to Menu'}
+            <button type="submit" disabled={dishImageSaving} className="w-full py-2.5 rounded-lg bg-[var(--brand-maroon)] text-[#F5F2ED] dark:text-[#141210] font-display font-bold text-xs disabled:opacity-60 cursor-pointer">
+              {dishImageSaving ? 'Saving...' : editingMenu ? 'Save Dish' : 'Add Dish to Menu'}
             </button>
           </form>
         </div>)}

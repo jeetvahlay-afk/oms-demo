@@ -707,6 +707,29 @@ app.delete('/api/oms/users/:id', requireAuth(['super_admin']), async (req, res) 
 
 const imageCache = new Map();
 
+app.post('/api/dishes/:id', requireAuth(['admin', 'super_admin']), async (req, res) => {
+  try {
+    const id = String(req.params.id || '').replace(/\.jpg$/i, '').trim();
+    if (!/^[a-z0-9_-]{1,32}$/i.test(id)) {
+      return res.status(400).json({ error: 'Invalid dish image id.' });
+    }
+    const raw = String(req.body?.imageBase64 || '').replace(/^data:image\/[a-z+]+;base64,/i, '').trim();
+    if (!raw) {
+      return res.status(400).json({ error: 'Image data is required.' });
+    }
+    const buf = Buffer.from(raw, 'base64');
+    if (buf.length < 100 || buf.length > 600 * 1024) {
+      return res.status(400).json({ error: 'Image must be under 600 KB.' });
+    }
+    await getDb().ref(`oms/images/${id}`).set(raw);
+    imageCache.set(id, buf);
+    res.locals.logNote = `dishImage=UPDATED id=${id} bytes=${buf.length}`;
+    return res.json({ ok: true, id });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
 app.get('/api/dishes/:file', async (req, res) => {
   try {
     const id = String(req.params.file || '').replace(/\.jpg$/i, '').trim();
